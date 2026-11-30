@@ -207,7 +207,7 @@ final class MemoryPortalModel {
         let frame = Entity()
         var gold = PhysicallyBasedMaterial()
         gold.baseColor = .init(tint: UIColor(red: 0.85, green: 0.69, blue: 0.38, alpha: 1))
-        gold.metallic = 1
+        gold.metallic = 1.0
         gold.roughness = 0.25
         let bar: Float = 0.05
         let sides: [(SIMD3<Float>, SIMD3<Float>)] = [

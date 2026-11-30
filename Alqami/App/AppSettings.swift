@@ -37,7 +37,7 @@ final class AppSettings {
 }
 
 /// Where the app's published files live.
-enum AppConfig {
+nonisolated enum AppConfig {
     /// Alqami 8 on GitHub Pages: artifact photos and the original GLB models.
     static let alqamiSite = URL(string: "https://isaacrow.github.io/alqami8/")!
     /// USDZ versions of the artifact models (made by scripts/convert_models.py), published as a GitHub release.
