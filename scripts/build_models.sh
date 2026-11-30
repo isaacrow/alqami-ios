@@ -24,6 +24,9 @@ while IFS=$'\t' read -r id url; do
     || { echo "   blender failed, skipped"; tail -5 "$WORK/blender.log"; continue; }
 done < "$WORK/list.tsv"
 
+# Blender writes Z-up USD; RealityKit wants Y-up.
+python3 "$HERE/usdz_y_up.py" "$OUT"/*.usdz
+
 node -e '
 const fs = require("fs"), path = require("path"), crypto = require("crypto");
 const [catalog, out] = process.argv.slice(1);

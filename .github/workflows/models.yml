@@ -28,6 +28,9 @@ jobs:
         working-directory: scripts
         run: npm install --no-save @gltf-transform/core@4 @gltf-transform/extensions@4 meshoptimizer draco3dgltf
 
+      - name: Install the USD tools
+        run: pip install usd-core
+
       - name: Convert
         run: bash scripts/build_models.sh Alqami/Resources/Data/artifacts.json out
 

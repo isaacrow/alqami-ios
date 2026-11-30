@@ -1,0 +1,45 @@
+# One-off repair: makes the published artifact models Y-up (Blender wrote them Z-up) and refreshes their checksums.
+name: Fix model orientation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download
+        run: |
+          mkdir out
+          gh release download models-2 -R "$GITHUB_REPOSITORY" -p "*.usdz" -D out
+      - name: Make Y-up
+        run: |
+          pip install usd-core
+          python scripts/usdz_y_up.py out/*.usdz
+      - name: Manifest
+        run: |
+          node -e '
+          const fs = require("fs"), path = require("path"), crypto = require("crypto");
+          const list = require(path.resolve("Alqami/Resources/Data/artifacts.json"));
+          const manifest = [];
+          for (const a of list) {
+            const file = a.id.replace(/[^A-Za-z0-9._-]/g, "_") + ".usdz";
+            const p = path.join("out", file);
+            if (!fs.existsSync(p)) continue;
+            const data = fs.readFileSync(p);
+            manifest.push({ id: a.id, file, bytes: data.length, sha256: crypto.createHash("sha256").update(data).digest("hex") });
+          }
+          fs.writeFileSync("out/artifact-models.json", JSON.stringify(manifest, null, 1));
+          console.log("models", manifest.length);'
+      - name: Upload
+        run: gh release upload models-2 -R "$GITHUB_REPOSITORY" out/*.usdz out/artifact-models.json --clobber
