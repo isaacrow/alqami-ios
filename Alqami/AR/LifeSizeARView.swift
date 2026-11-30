@@ -19,6 +19,7 @@ struct LifeSizeARView: View {
                 .ignoresSafeArea()
                 .onTapGesture(coordinateSpace: .local) { point in model.place(at: point) }
                 .simultaneousGesture(alignGesture, including: model.isGeo ? .all : .subviews)
+            HandIndicator(hand: model.hands.hand)
             if model.flash {
                 Color.white.ignoresSafeArea().transition(.opacity)
             }

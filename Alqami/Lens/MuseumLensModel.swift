@@ -78,6 +78,7 @@ final class MuseumLensModel {
 
         delegate.onMatch = { [weak self] match in self?.handle(match) }
         delegate.onAnchors = { [weak self] found in self?.handle(found) }
+        delegate.onCode = { [weak self] code in self?.handle(code) }
         delegate.attach(to: view.session)
 
         Task { await addPageImages() }
@@ -189,6 +190,9 @@ final class MuseumLensModel {
                         marker.name = "lens:\(item.name)#\(index)"
                         marker.position = [Float(pin.x - 0.5) * item.size.x, 0.004, Float(pin.y - 0.5) * item.size.z]
                         anchor.addChild(marker)
+                        let label = RealityToolkit.label(pin.title.text(language))
+                        label.position = marker.position + [0, 0.025, 0]
+                        anchor.addChild(label)
                     }
                 }
             } else {
@@ -207,10 +211,74 @@ final class MuseumLensModel {
     }
 
     private func makeCard(for key: String) -> Entity {
-        let (title, detail) = describe(key)
-        let card = RealityToolkit.card(title: title, detail: detail)
+        let (title, _) = describe(key)
+        let card = RealityToolkit.infoCard(title: title, rows: metadata(key))
         card.name = "lens:\(key)"
         return card
+    }
+
+    /// The record's fields shown on the object in AR: period, maker, museum, material, size, number.
+    func metadata(_ key: String) -> [String] {
+        guard let parsed = LensKey.parse(key) else { return [] }
+        let ar = language == .ar
+        if parsed.kind == "artifact", let artifact = artifacts.artifact(id: parsed.id) {
+            var rows = [
+                (ar ? "الحقبة" : "Period") + ": " + artifact.period.text(language),
+                (ar ? "الصانع" : "Maker") + ": " + artifact.creator.text(language),
+                (ar ? "المؤسسة" : "Held by") + ": " + artifact.institution.text(language),
+            ]
+            if let material = artifact.material { rows.append((ar ? "المادة" : "Material") + ": " + material.text(language)) }
+            if let dimensions = artifact.dimensions { rows.append((ar ? "الأبعاد" : "Size") + ": " + dimensions) }
+            rows.append((ar ? "الرقم" : "No.") + ": " + artifact.itemCode)
+            return rows.filter { !$0.hasSuffix(": ") }
+        }
+        if parsed.kind == "monument", let monument = monuments.monuments.first(where: { $0.id == parsed.id }) {
+            var rows: [String] = []
+            if let summary = monument.summary(language) { rows.append(summary) }
+            rows.append((ar ? "الارتفاع" : "Height") + ": \(Int(monument.realHeight)) " + (ar ? "م" : "m"))
+            if monument.isWorldHeritage { rows.append(ar ? "موقع تراث عالمي (يونسكو)" : "UNESCO World Heritage Site") }
+            return rows
+        }
+        return []
+    }
+
+    // MARK: QR labels
+
+    /// A QR label in view: its object's 3D model stands on the code, with the record floating above it.
+    private func handle(_ code: CodeSighting?) {
+        guard let code, let view, let artifact = CodeResolver.artifact(for: code.text, in: artifacts) else { return }
+        let key = LensKey.artifact(artifact.id)
+        guard cards[key] == nil, let frame = view.session.currentFrame else { return }
+        let size = view.bounds.size
+        let normalized = code.center.applying(frame.displayTransform(for: .portrait, viewportSize: size))
+        let point = CGPoint(x: normalized.x * size.width, y: normalized.y * size.height)
+
+        let anchor: AnchorEntity
+        if let hit = view.raycast(from: point, allowing: .estimatedPlane, alignment: .any).first {
+            anchor = AnchorEntity(world: hit.worldTransform)
+        } else {
+            // No surface found yet: 40 cm in front of the camera.
+            var transform = view.cameraTransform
+            transform.translation += view.cameraTransform.rotation.act([0, -0.1, -0.4])
+            anchor = AnchorEntity(world: transform.matrix)
+        }
+        let card = makeCard(for: key)
+        card.position = [0, 0.3, 0]
+        anchor.addChild(card)
+        add(anchor, key: key)
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+
+        Task { [artifacts] in
+            guard let url = try? await artifacts.localModel(for: artifact),
+                  let model = try? await Entity(contentsOf: url) else { return }
+            let sizing: RealityToolkit.Sizing = artifact.realSizeMeters.map { .largest(min($0, 0.6)) } ?? .fit(0.22)
+            let holder = RealityToolkit.holder(for: model, sizing: sizing)
+            holder.name = "lens:\(key)"
+            anchor.addChild(holder)
+            let height = holder.visualBounds(relativeTo: anchor).max.y
+            card.position = [0, max(0.2, height + 0.14), 0]
+            view.installGestures([.rotation, .scale], for: holder)
+        }
     }
 
     func describe(_ key: String) -> (String, String?) {
@@ -282,10 +350,12 @@ nonisolated struct DetectedAnchor: Sendable {
 final class LensSessionDelegate: NSObject, ARSessionDelegate {
     var onMatch: (FeaturePrintIndex.Match?) -> Void = { _ in }
     var onAnchors: ([DetectedAnchor]) -> Void = { _ in }
+    var onCode: (CodeSighting?) -> Void = { _ in }
 
     private let queue = DispatchQueue(label: "net.alqami.lens", qos: .userInitiated)
     private nonisolated let index: FeaturePrintIndex
     private nonisolated let gate = FrameGate()
+    private nonisolated let codes = CodeReader()
     nonisolated let recognizers = RecognizerBox()
 
     init(index: FeaturePrintIndex) {
@@ -308,7 +378,11 @@ final class LensSessionDelegate: NSObject, ARSessionDelegate {
                 .flatMap { index.match($0) }
         }
         let steady = gate.steady(match)
-        Task { @MainActor in self.onMatch(steady) }
+        let code = codes.read(frame.capturedImage)
+        Task { @MainActor in
+            self.onMatch(steady)
+            if let code { self.onCode(code) }
+        }
     }
 
     nonisolated func session(_ session: ARSession, didAdd anchors: [ARAnchor]) {

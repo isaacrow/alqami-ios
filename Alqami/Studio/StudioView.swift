@@ -8,6 +8,7 @@ struct StudioView: View {
     @Environment(ArtifactStore.self) private var artifacts
     @State private var capturing = false
     @State private var teaching = false
+    @State private var meshing = false
     @State private var cacheBytes = ModelCache.cachedBytes()
 
     var body: some View {
@@ -27,6 +28,22 @@ struct StudioView: View {
                         }
                     }
                     .disabled(!ObjectCaptureSession.isSupported)
+
+                    Button {
+                        meshing = true
+                    } label: {
+                        Label {
+                            VStack(alignment: .leading) {
+                                Text(settings.t("مسح ثلاثي وشبكة", "Scan 3D & Mesh")).font(.headline)
+                                Text(settings.t("بمستشعر LiDAR: شبكة حيّة لغرفة أو جدار أو تمثال، تُحفظ USDZ أو تُشارك OBJ.",
+                                                "With LiDAR: a live mesh of a room, a wall or a statue, saved as USDZ or shared as OBJ."))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: "square.grid.3x3.topleft.filled").foregroundStyle(Theme.gold)
+                        }
+                    }
+                    .disabled(!RealityToolkit.hasLiDAR)
 
                     Button {
                         teaching = true
@@ -90,6 +107,7 @@ struct StudioView: View {
             .navigationDestination(for: ScannedObject.self) { ScanDetailView(scan: $0) }
             .toolbar { ToolbarItem(placement: .topBarTrailing) { LanguageMenu() } }
             .fullScreenCover(isPresented: $capturing) { ObjectCaptureFlowView() }
+            .fullScreenCover(isPresented: $meshing) { MeshScanView() }
             .sheet(isPresented: $teaching) { NavigationStack { TeachPicker() } }
             .onAppear { cacheBytes = ModelCache.cachedBytes() }
         }

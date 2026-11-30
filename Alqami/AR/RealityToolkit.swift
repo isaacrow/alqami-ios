@@ -127,6 +127,68 @@ enum RealityToolkit {
         return card
     }
 
+    /// A museum label in AR: the title, then the record's fields one per line ("Period: …", "Material: …").
+    static func infoCard(title: String, rows: [String], width: Float = 0.36) -> Entity {
+        let card = Entity()
+        card.name = "card"
+        card.components.set(BillboardComponent())
+        let inner = CGFloat(width - 0.04)
+
+        let titleMesh = MeshResource.generateText(title, extrusionDepth: 0.001,
+                                                  font: .systemFont(ofSize: 0.024, weight: .bold),
+                                                  containerFrame: CGRect(x: 0, y: 0, width: inner, height: 0.065),
+                                                  alignment: .center, lineBreakMode: .byWordWrapping)
+        let bodyText = rows.prefix(7).joined(separator: "\n")
+        let bodyMesh = bodyText.isEmpty ? nil : MeshResource.generateText(
+            bodyText, extrusionDepth: 0.001, font: .systemFont(ofSize: 0.0145, weight: .regular),
+            containerFrame: CGRect(x: 0, y: 0, width: inner, height: 0.16), alignment: .center, lineBreakMode: .byTruncatingTail)
+        let titleHeight = titleMesh.bounds.extents.y
+        let bodyHeight = bodyMesh?.bounds.extents.y ?? 0
+        let height = titleHeight + bodyHeight + (bodyMesh == nil ? 0.04 : 0.055)
+
+        let gold = UIColor(red: 0.85, green: 0.69, blue: 0.38, alpha: 1)
+        let edge = ModelEntity(mesh: .generatePlane(width: width + 0.006, height: height + 0.006, cornerRadius: 0.02),
+                               materials: [UnlitMaterial(color: gold)])
+        edge.position.z = -0.001
+        let backing = ModelEntity(mesh: .generatePlane(width: width, height: height, cornerRadius: 0.018),
+                                  materials: [UnlitMaterial(color: UIColor(red: 0.08, green: 0.065, blue: 0.04, alpha: 0.92))])
+        card.addChild(edge)
+        card.addChild(backing)
+
+        let top = height / 2 - 0.02
+        let titleEntity = ModelEntity(mesh: titleMesh, materials: [UnlitMaterial(color: gold)])
+        titleEntity.position = SIMD3(-titleMesh.bounds.center.x, top - titleMesh.bounds.max.y, 0.002)
+        card.addChild(titleEntity)
+        if let bodyMesh {
+            let line = ModelEntity(mesh: .generatePlane(width: width * 0.6, height: 0.0012), materials: [UnlitMaterial(color: gold)])
+            line.position = SIMD3(0, top - titleHeight - 0.008, 0.002)
+            card.addChild(line)
+            let body = ModelEntity(mesh: bodyMesh, materials: [UnlitMaterial(color: UIColor(white: 0.9, alpha: 1))])
+            body.position = SIMD3(-bodyMesh.bounds.center.x, top - titleHeight - 0.018 - bodyMesh.bounds.max.y, 0.002)
+            card.addChild(body)
+        }
+        card.components.set(CollisionComponent(shapes: [.generateBox(width: width, height: height, depth: 0.01)]))
+        card.components.set(InputTargetComponent())
+        return card
+    }
+
+    /// A small floating label, for a pin on a page.
+    static func label(_ text: String) -> Entity {
+        let mesh = MeshResource.generateText(text, extrusionDepth: 0.0005, font: .systemFont(ofSize: 0.009, weight: .semibold),
+                                             containerFrame: CGRect(x: 0, y: 0, width: 0.12, height: 0.03),
+                                             alignment: .center, lineBreakMode: .byTruncatingTail)
+        let text = ModelEntity(mesh: mesh, materials: [UnlitMaterial(color: .white)])
+        text.position = SIMD3(-mesh.bounds.center.x, -mesh.bounds.center.y, 0.001)
+        let size = mesh.bounds.extents
+        let backing = ModelEntity(mesh: .generatePlane(width: size.x + 0.012, height: size.y + 0.008, cornerRadius: 0.004),
+                                  materials: [UnlitMaterial(color: UIColor(red: 0.08, green: 0.065, blue: 0.04, alpha: 0.85))])
+        let label = Entity()
+        label.addChild(backing)
+        label.addChild(text)
+        label.components.set(BillboardComponent())
+        return label
+    }
+
     /// A glowing gold pin, for points on manuscript pages.
     static func pin() -> ModelEntity {
         var material = PhysicallyBasedMaterial()

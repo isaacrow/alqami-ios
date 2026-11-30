@@ -47,6 +47,9 @@ final class LifeSizeARModel {
     var headingCorrection: Double = 0 { didSet { applyGeo() } }
     private(set) var distanceToSite: CLLocationDistance?
     private(set) var flash = false
+    /// The visitor's hand: pinch and move sideways to turn the model, up and down to resize it.
+    let hands = HandGestures()
+    @ObservationIgnored private let handDelegate = HandSessionDelegate()
     /// The camera didn't start even after the fallbacks: the screen offers "Try again".
     private(set) var cameraStuck = false
 
@@ -99,6 +102,10 @@ final class LifeSizeARModel {
         frameUpdates = view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] _ in
             self?.moveReticle()
         }
+        handDelegate.onHand = { [weak self] reading in self?.hands.handle(reading) }
+        handDelegate.attach(to: view.session)
+        hands.onDrag = { [weak self] delta in self?.handDrag(delta) }
+
         status = .loading
         Task { await loadModel() }
     }
@@ -149,6 +156,13 @@ final class LifeSizeARModel {
     func placeInCenter() {
         guard let view else { return }
         place(at: CGPoint(x: view.bounds.midX, y: view.bounds.midY))
+    }
+
+    private func handDrag(_ delta: CGVector) {
+        guard let holder else { return }
+        holder.orientation = simd_quatf(angle: Float(delta.dx) * 5, axis: [0, 1, 0]) * holder.orientation
+        let factor = Float(max(0.5, min(1.5, 1 - delta.dy * 2)))
+        holder.scale = simd_clamp(holder.scale * factor, SIMD3(repeating: 0.02), SIMD3(repeating: 3))
     }
 
     func toggleScale() {
