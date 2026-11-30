@@ -5,6 +5,8 @@ import Observation
 @Observable
 final class Narrator: NSObject, AVSpeechSynthesizerDelegate {
     private(set) var isSpeaking = false
+    /// Called when a reading ends by itself (not when stopped), e.g. to move a tour on.
+    @ObservationIgnored var onFinish: () -> Void = {}
     @ObservationIgnored private let synthesizer = AVSpeechSynthesizer()
 
     override init() {
@@ -38,7 +40,10 @@ final class Narrator: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        Task { @MainActor in self.isSpeaking = false }
+        Task { @MainActor in
+            self.isSpeaking = false
+            self.onFinish()
+        }
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {

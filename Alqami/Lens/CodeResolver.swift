@@ -67,7 +67,7 @@ nonisolated struct CodeSighting: Sendable, Equatable {
 nonisolated final class CodeReader: @unchecked Sendable {
     private let request: VNDetectBarcodesRequest = {
         let request = VNDetectBarcodesRequest()
-        request.symbologies = [.qr]
+        request.symbologies = [.qr, .ean13]
         return request
     }()
 

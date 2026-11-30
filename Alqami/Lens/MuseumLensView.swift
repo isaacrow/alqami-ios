@@ -9,6 +9,7 @@ struct LensHubView: View {
     @State private var showLens = false
     @State private var showReality = false
     @State private var showMemories = false
+    @State private var showShared = false
 
     var body: some View {
         NavigationStack {
@@ -29,6 +30,11 @@ struct LensHubView: View {
                                           "A photo becomes a 3D scene behind a doorway in your room. Walk through it to step back into the moment."),
                          systemImage: "door.left.hand.open", prominent: false) { showMemories = true }
 
+                    room(title: settings.t("واقع معزز مشترك", "Shared AR"),
+                         text: settings.t("مع من حولك: ضعوا قطعة أو معلماً، ويراه الجميع في المكان نفسه من هواتفهم، بلا إنترنت.",
+                                          "With the people around you: place an object or a monument and everyone sees it in the same spot on their own phone, no internet needed."),
+                         systemImage: "person.2.wave.2", prominent: false) { showShared = true }
+
                     if !scans.taughtObjects.isEmpty {
                         Label(settings.t("العدسة تعرف \(scans.taughtObjects.count) قطعة علّمتها لها في الاستوديو",
                                          "The Lens knows \(scans.taughtObjects.count) objects you taught it in the Studio"),
@@ -45,6 +51,7 @@ struct LensHubView: View {
             .fullScreenCover(isPresented: $showLens) { MuseumLensView() }
             .fullScreenCover(isPresented: $showReality) { RealityModeView(focus: nil) }
             .navigationDestination(isPresented: $showMemories) { MemoriesView() }
+            .fullScreenCover(isPresented: $showShared) { SharedARView() }
         }
     }
 
@@ -191,6 +198,8 @@ struct LensResultSheet: View {
                     ArtifactDetailView(artifact: artifact)
                 } else if parsed.kind == "monument", let monument = monuments.monuments.first(where: { $0.id == parsed.id }) {
                     MonumentDetailView(monument: monument)
+                } else if parsed.kind == "moon" {
+                    MoonRecordLoader(id: parsed.id)
                 }
             }
         }

@@ -34,7 +34,17 @@ struct CatalogView: View {
             .searchable(text: $query, prompt: settings.t("ابحث في المقتنيات", "Search the collection"))
             .navigationDestination(for: Artifact.self) { ArtifactDetailView(artifact: $0) }
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink { ToursView() } label: {
+                        Label(settings.t("جولات", "Tours"), systemImage: "figure.walk.motion")
+                    }
+                }
                 ToolbarItem(placement: .principal) { AlqamiLogo(height: 26) }
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink { MoonLibraryView() } label: {
+                        Label(settings.t("المكتبة", "Library"), systemImage: "books.vertical")
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) { LanguageMenu() }
             }
             .navigationBarTitleDisplayMode(.inline)

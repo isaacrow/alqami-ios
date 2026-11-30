@@ -55,6 +55,7 @@ final class MuseumLensModel {
     @ObservationIgnored private var config: ARWorldTrackingConfiguration?
     @ObservationIgnored private let delegate = LensSessionDelegate(index: MuseumLensModel.index)
     @ObservationIgnored private var cards: [String: AnchorEntity] = [:]
+    @ObservationIgnored private var lookedUpISBNs: Set<String> = []
 
     init(artifacts: ArtifactStore, monuments: MonumentStore, language: AppLanguage) {
         self.artifacts = artifacts
@@ -252,6 +253,14 @@ final class MuseumLensModel {
 
     /// A QR label in view: its object's 3D model stands on the code, with the record floating above it.
     private func handle(_ code: CodeSighting?) {
+        // A book's barcode: its Moon record.
+        if let code, let isbn = MoonAPI.isbn13(code.text), !lookedUpISBNs.contains(isbn) {
+            lookedUpISBNs.insert(isbn)
+            Task {
+                if let book = try? await MoonAPI.book(isbn: isbn) { opened = "moon:\(book.id)" }
+            }
+            return
+        }
         guard let code, let view, let key = CodeResolver.key(for: code.text, artifacts: artifacts, monuments: monuments),
               cards[key] == nil, let frame = view.session.currentFrame, let parsed = LensKey.parse(key) else { return }
         let artifact = parsed.kind == "artifact" ? artifacts.artifact(id: parsed.id) : nil
