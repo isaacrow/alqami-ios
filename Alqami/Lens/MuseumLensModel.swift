@@ -82,8 +82,10 @@ final class MuseumLensModel {
         delegate.attach(to: view.session)
 
         Task { await addPageImages() }
-        Task { await loadDino() }
-        Task { await buildIndex() }
+        Task {
+            await loadDino()
+            await buildIndex()
+        }
     }
 
     /// Alqami 8's DINOv2 recogniser, loaded off the main thread (the model takes a moment to prepare).
@@ -144,8 +146,12 @@ final class MuseumLensModel {
     }
 
     private func buildIndex() async {
+        // Objects the DINOv2 index already knows from every side don't need a photo print too.
+        let known = delegate.recognizers.dino?.keys ?? []
         var entries: [FeaturePrintIndex.Entry] = artifacts.artifacts.compactMap { artifact in
-            artifact.imageURL.map { FeaturePrintIndex.Entry(key: LensKey.artifact(artifact.id), url: $0) }
+            let key = LensKey.artifact(artifact.id)
+            guard !known.contains(key) else { return nil }
+            return artifact.imageURL.map { FeaturePrintIndex.Entry(key: key, url: $0) }
         }
         entries += monuments.monuments.compactMap { monument in
             monument.image.map { FeaturePrintIndex.Entry(key: LensKey.monument(monument.id), url: $0) }

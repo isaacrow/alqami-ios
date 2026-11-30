@@ -26,7 +26,7 @@ jobs:
 
       - name: Install the glTF tools
         working-directory: scripts
-        run: npm install --no-save @gltf-transform/core@4 @gltf-transform/extensions@4 meshoptimizer draco3dgltf
+        run: npm install --no-save @gltf-transform/core@4 @gltf-transform/extensions@4 meshoptimizer draco3dgltf sharp
 
       - name: Install the USD tools
         run: pip install usd-core

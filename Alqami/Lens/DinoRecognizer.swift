@@ -44,6 +44,9 @@ nonisolated final class DinoRecognizer: @unchecked Sendable {
 
     var count: Int { entries.count }
 
+    /// The Lens keys this index knows.
+    var keys: Set<String> { Set(entries.map(\.key)) }
+
     /// The best entry for the middle of this camera frame, if it clears the entry's threshold and the margin.
     func match(_ buffer: CVPixelBuffer, orientation: CGImagePropertyOrientation) -> FeaturePrintIndex.Match? {
         guard let embedding = embed(buffer, orientation: orientation) else { return nil }

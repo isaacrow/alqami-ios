@@ -117,7 +117,7 @@ struct MonumentDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                 ModelViewer { try await store.localModel(monument) }
-                    .frame(height: 300)
+                    .frame(height: 260)
                     .clipShape(.rect(cornerRadius: Theme.cornerRadius))
 
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
