@@ -15,8 +15,8 @@ struct LensHubView: View {
             ScrollView {
                 VStack(spacing: Theme.Spacing.l) {
                     room(title: settings.t("عدسة المتحف", "Museum Lens"),
-                         text: settings.t("وجّه الكاميرا نحو قطعة أو مخطوطة أو معلم، وسيخبرك علقمي ما هو ويثبّت بطاقته عليه في المكان.",
-                                          "Point the camera at an object, a manuscript page or a monument: Alqami tells you what it is and pins its card on it."),
+                         text: settings.t("وجّه الكاميرا نحو قطعة أو مخطوطة أو معلم أو ملصق QR: يعرض علقمي بطاقتها الكاملة عليها، ونموذجها ثلاثي الأبعاد فوق رمز QR.",
+                                          "Point at an object, a manuscript page, a monument or a QR label: Alqami shows its full record on it, and its 3D model on the QR code."),
                          systemImage: "viewfinder.circle", prominent: true) { showLens = true }
 
                     room(title: settings.t("وضع الواقع", "Reality mode"),
@@ -161,7 +161,7 @@ struct MuseumLensView: View {
         case .starting: settings.t("تشغيل الكاميرا…", "Starting the camera…")
         case .indexing(let done, let total):
             settings.t("تجهيز التعرّف على المجموعة \(done)/\(total) (مرة واحدة فقط)", "Learning the collection \(done)/\(total) (first time only)")
-        case .looking: settings.t("وجّه الكاميرا نحو قطعة أو صفحة أو معلم", "Point at an object, a page or a monument")
+        case .looking: settings.t("وجّه الكاميرا نحو قطعة أو صفحة أو معلم أو رمز QR", "Point at an object, a page, a monument or a QR label")
         case .unsupported: settings.t("هذا الجهاز لا يدعم الواقع المعزز.", "This device doesn't support AR.")
         case .cameraDenied: settings.t("اسمح لعلقمي باستخدام الكاميرا من الإعدادات.", "Allow Alqami to use the camera in Settings.")
         }

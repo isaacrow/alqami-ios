@@ -61,15 +61,20 @@ jobs:
           mkdir -p Alqami/Resources/Bundled
           gh release download models-2 -R "$GITHUB_REPOSITORY" -p "*.usdz" -D Alqami/Resources/Bundled \
             || echo "::warning::No artifact models release yet; the app will download them instead"
+          for attempt in 1 2 3; do
+            gh release download landmarks-1 -R isaacrow/daldal-maps -p "Q*.usdz" -D Alqami/Resources/Bundled --skip-existing && break
+            echo "retrying the monument models ($attempt)"; sleep 5
+          done
           python3 - <<'PY'
-          import hashlib, json, os, urllib.request
-          base = "https://github.com/isaacrow/daldal-maps/releases/download/landmarks-1/"
-          for monument in json.load(open("Alqami/Resources/Data/iraq-monuments.json")):
-              target = os.path.join("Alqami/Resources/Bundled", monument["model"])
-              data = urllib.request.urlopen(base + monument["model"]).read()
-              if hashlib.sha256(data).hexdigest() != monument["sha256"]:
-                  print("checksum mismatch, skipped:", monument["model"]); continue
-              open(target, "wb").write(data)
+          import hashlib, json, os
+          folder = "Alqami/Resources/Bundled"
+          wanted = {m["model"]: m["sha256"] for m in json.load(open("Alqami/Resources/Data/iraq-monuments.json"))}
+          for name in os.listdir(folder):
+              if not name.startswith("Q"):
+                  continue
+              path = os.path.join(folder, name)
+              if name not in wanted or hashlib.sha256(open(path, "rb").read()).hexdigest() != wanted[name]:
+                  print("not bundled (unknown or checksum mismatch):", name); os.remove(path)
           PY
           du -sh Alqami/Resources/Bundled; ls Alqami/Resources/Bundled | wc -l
 
