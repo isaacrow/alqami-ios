@@ -64,23 +64,57 @@ enum GuideTopic {
 
 struct GuideView: View {
     @Environment(AppSettings.self) private var settings
+    @State private var stage: Persona?
 
     var body: some View {
         NavigationStack {
-            List(Persona.allCases) { persona in
-                NavigationLink {
-                    GuideChatView(persona: persona, topic: .none)
-                } label: {
-                    Label {
-                        VStack(alignment: .leading) {
-                            Text(persona.name(settings.language)).font(.headline)
-                            Text(persona.about(settings.language)).font(.caption).foregroundStyle(.secondary)
+            List {
+                Section {
+                    ForEach(Persona.allCases.filter { CharacterRig.rig(for: $0) != nil }) { persona in
+                        Button {
+                            stage = persona
+                        } label: {
+                            HStack(spacing: Theme.Spacing.m) {
+                                Image(systemName: "person.wave.2.fill")
+                                    .font(.title2)
+                                    .foregroundStyle(Theme.ink)
+                                    .frame(width: 52, height: 52)
+                                    .background(Theme.gold, in: .rect(cornerRadius: 14))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(persona.name(settings.language)).font(.headline)
+                                    Text(persona.about(settings.language)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: "arkit").foregroundStyle(Theme.gold)
+                            }
                         }
-                    } icon: {
-                        Image(systemName: persona.systemImage).foregroundStyle(Theme.gold)
+                        .buttonStyle(.plain)
+                    }
+                } header: {
+                    Text(settings.t("تحدّث معهم في غرفتك", "Talk with them in your room"))
+                } footer: {
+                    Text(settings.t("تماثيل نصفية ممسوحة بحجمها الحقيقي تتكلم بصوتها وتحرّك فمها. محاكاة بالذكاء الاصطناعي على جهازك.",
+                                    "Life-size scanned busts that speak aloud with moving mouths. AI recreations, on your device."))
+                }
+
+                Section(settings.t("محادثة نصية", "Chat")) {
+                    ForEach(Persona.allCases) { persona in
+                        NavigationLink {
+                            GuideChatView(persona: persona, topic: .none)
+                        } label: {
+                            Label {
+                                VStack(alignment: .leading) {
+                                    Text(persona.name(settings.language)).font(.headline)
+                                    Text(persona.about(settings.language)).font(.caption).foregroundStyle(.secondary)
+                                }
+                            } icon: {
+                                Image(systemName: persona.systemImage).foregroundStyle(Theme.gold)
+                            }
+                        }
                     }
                 }
             }
+            .fullScreenCover(item: $stage) { CharacterStageView(persona: $0) }
             .scrollContentBackground(.hidden)
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle(settings.t("المرشد", "Guide"))
@@ -98,6 +132,7 @@ struct GuideChatView: View {
     @State private var chat: GuideChat?
     @State private var draft = ""
     @State private var narrator = Narrator()
+    @State private var showStage = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -136,6 +171,14 @@ struct GuideChatView: View {
         .background(Theme.background.ignoresSafeArea())
         .navigationTitle(persona.name(settings.language))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if CharacterRig.rig(for: persona) != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(settings.t("في غرفتي", "In my room"), systemImage: "arkit") { showStage = true }
+                }
+            }
+        }
+        .fullScreenCover(isPresented: $showStage) { CharacterStageView(persona: persona) }
         .onAppear {
             if chat == nil {
                 chat = GuideChat(persona: persona, topic: topic, artifacts: artifacts, monuments: monuments, language: settings.language)

@@ -52,6 +52,27 @@ jobs:
           mkdir -p Alqami/Resources/Models
           python scripts/convert_dinov2.py Alqami/Resources/Models/DINOv2Small.mlpackage
 
+      # Every 3D model inside the app, so it works offline from the first launch: the artifact models
+      # (release models-2 of this repository, made by the "Artifact models" workflow) and Daldal's monuments.
+      - name: Bundle the 3D models
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p Alqami/Resources/Bundled
+          gh release download models-2 -R "$GITHUB_REPOSITORY" -p "*.usdz" -D Alqami/Resources/Bundled \
+            || echo "::warning::No artifact models release yet; the app will download them instead"
+          python3 - <<'PY'
+          import hashlib, json, os, urllib.request
+          base = "https://github.com/isaacrow/daldal-maps/releases/download/landmarks-1/"
+          for monument in json.load(open("Alqami/Resources/Data/iraq-monuments.json")):
+              target = os.path.join("Alqami/Resources/Bundled", monument["model"])
+              data = urllib.request.urlopen(base + monument["model"]).read()
+              if hashlib.sha256(data).hexdigest() != monument["sha256"]:
+                  print("checksum mismatch, skipped:", monument["model"]); continue
+              open(target, "wb").write(data)
+          PY
+          du -sh Alqami/Resources/Bundled; ls Alqami/Resources/Bundled | wc -l
+
       - name: Generate the Xcode project
         run: |
           brew install xcodegen
