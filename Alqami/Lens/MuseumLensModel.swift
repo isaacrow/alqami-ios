@@ -40,6 +40,8 @@ final class MuseumLensModel {
     private(set) var shown: [String] = []
     /// What the visitor tapped, for the detail sheet.
     var opened: String?
+    /// True once Alqami 8's DINOv2 recogniser is running (else Vision feature prints only).
+    private(set) var usesDino = false
 
     /// Shared across visits so the index is built once per launch (and read from disk after the first).
     static let index = FeaturePrintIndex()
@@ -77,7 +79,22 @@ final class MuseumLensModel {
         delegate.attach(to: view.session)
 
         Task { await addPageImages() }
+        Task { await loadDino() }
         Task { await buildIndex() }
+    }
+
+    /// Alqami 8's DINOv2 recogniser, loaded off the main thread (the model takes a moment to prepare).
+    private func loadDino() async {
+        // Index keys: "alkafeel:<number>" is an artifact's itemCode, "artifact:<id>" its id. Moon's books aren't here.
+        var keys: [String: String] = [:]
+        for artifact in artifacts.artifacts {
+            keys[artifact.itemCode] = LensKey.artifact(artifact.id)
+            keys["artifact:\(artifact.id)"] = LensKey.artifact(artifact.id)
+        }
+        let table = keys
+        let dino = await Task.detached(priority: .userInitiated) { DinoRecognizer(keyFor: { table[$0] }) }.value
+        delegate.recognizers.setDino(dino)
+        usesDino = dino != nil
     }
 
     func stop() {
@@ -259,6 +276,7 @@ final class LensSessionDelegate: NSObject, ARSessionDelegate {
     private let queue = DispatchQueue(label: "net.alqami.lens", qos: .userInitiated)
     private nonisolated let index: FeaturePrintIndex
     private nonisolated let gate = FrameGate()
+    nonisolated let recognizers = RecognizerBox()
 
     init(index: FeaturePrintIndex) {
         self.index = index
@@ -270,11 +288,15 @@ final class LensSessionDelegate: NSObject, ARSessionDelegate {
     }
 
     nonisolated func session(_ session: ARSession, didUpdate frame: ARFrame) {
-        guard gate.shouldProcess(frame.timestamp), index.count > 0 else { return }
-        // The middle of the picture, where visitors point at things. Portrait: the sensor image is turned right.
-        let region = CGRect(x: 0.2, y: 0.2, width: 0.6, height: 0.6)
-        let match = FeaturePrintIndex.featurePrint(of: frame.capturedImage, orientation: .right, region: region)
-            .flatMap { index.match($0) }
+        guard gate.shouldProcess(frame.timestamp) else { return }
+        // Alqami 8's DINOv2 first (it knows the collection from every side); Vision feature prints for the rest,
+        // including the monuments. Portrait: the sensor image is turned right.
+        var match = recognizers.dino?.match(frame.capturedImage, orientation: .right)
+        if match == nil, index.count > 0 {
+            let region = CGRect(x: 0.2, y: 0.2, width: 0.6, height: 0.6)
+            match = FeaturePrintIndex.featurePrint(of: frame.capturedImage, orientation: .right, region: region)
+                .flatMap { index.match($0) }
+        }
         let steady = gate.steady(match)
         Task { @MainActor in self.onMatch(steady) }
     }
@@ -284,6 +306,16 @@ final class LensSessionDelegate: NSObject, ARSessionDelegate {
         guard !found.isEmpty else { return }
         Task { @MainActor in self.onAnchors(found) }
     }
+}
+
+/// The recognisers the camera queue reads, set from the main actor once loaded.
+nonisolated final class RecognizerBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _dino: DinoRecognizer?
+
+    var dino: DinoRecognizer? { lock.withLock { _dino } }
+
+    func setDino(_ dino: DinoRecognizer?) { lock.withLock { _dino = dino } }
 }
 
 /// About two recognitions a second, and a match only counts after three in a row agree.

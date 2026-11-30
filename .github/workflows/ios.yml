@@ -31,6 +31,26 @@ jobs:
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
 
+      # The Museum Lens's DINOv2-small model (Core ML), matching Alqami 8's recognition index. Built once, then cached.
+      - name: Cache the Lens model
+        id: dino
+        uses: actions/cache@v4
+        with:
+          path: Alqami/Resources/Models/DINOv2Small.mlpackage
+          key: dinov2-${{ hashFiles('scripts/convert_dinov2.py') }}
+
+      - uses: actions/setup-python@v5
+        if: steps.dino.outputs.cache-hit != 'true'
+        with:
+          python-version: "3.11"
+
+      - name: Convert DINOv2 to Core ML
+        if: steps.dino.outputs.cache-hit != 'true'
+        run: |
+          pip install -q "torch==2.5.1" "transformers==4.46.3" "coremltools==8.1" "numpy<2"
+          mkdir -p Alqami/Resources/Models
+          python scripts/convert_dinov2.py Alqami/Resources/Models/DINOv2Small.mlpackage
+
       - name: Generate the Xcode project
         run: |
           brew install xcodegen
