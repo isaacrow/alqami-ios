@@ -34,11 +34,16 @@ jobs:
       - name: Convert
         run: bash scripts/build_models.sh Alqami/Resources/Data/artifacts.json out
 
+      # One file at a time: uploading everything at once trips GitHub's secondary rate limit.
       - name: Publish
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: models-2
-          name: Artifact models (USDZ)
-          files: |
-            out/*.usdz
-            out/artifact-models.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view models-2 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1             || gh release create models-2 -R "$GITHUB_REPOSITORY" --title "Artifact models (USDZ)" --notes "Made by the Artifact models workflow."
+          for file in out/*.usdz out/artifact-models.json; do
+            for attempt in 1 2 3 4 5; do
+              gh release upload models-2 -R "$GITHUB_REPOSITORY" "$file" --clobber && break
+              echo "retry $attempt for $file"; sleep $((attempt * 20))
+            done
+            sleep 1
+          done
