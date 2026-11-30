@@ -87,7 +87,7 @@ enum MemoryScene {
               let output = model.modelDescription.outputDescriptionsByName.first(where: { $0.value.type == .image })?.key,
               let value = try? MLFeatureValue(cgImage: image, constraint: constraint, options: nil),
               let provider = try? MLDictionaryFeatureProvider(dictionary: [input.key: value]),
-              let result = try? model.prediction(from: provider),
+              let result = predict(model, provider),
               let buffer = result.featureValue(for: output)?.imageBufferValue,
               var values = render(CIImage(cvPixelBuffer: buffer), context: context, width: width, height: height) else { return nil }
         // Normalise the relative disparity and spread it over 1.2–10 m.
@@ -99,6 +99,11 @@ enum MemoryScene {
         }
         for index in values.indices { values[index] = min(values[index], 10) }
         return DepthGrid(width: width, height: height, meters: values)
+    }
+
+    /// Synchronous on purpose: inside an async function Swift would pick Core ML's async overload, which needs Sendable values.
+    private static func predict(_ model: MLModel, _ provider: MLFeatureProvider) -> MLFeatureProvider? {
+        try? model.prediction(from: provider)
     }
 
     /// Resamples a one-channel image to a `width` × `height` float grid.
