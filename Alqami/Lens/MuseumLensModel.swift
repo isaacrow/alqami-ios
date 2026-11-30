@@ -252,9 +252,10 @@ final class MuseumLensModel {
 
     /// A QR label in view: its object's 3D model stands on the code, with the record floating above it.
     private func handle(_ code: CodeSighting?) {
-        guard let code, let view, let artifact = CodeResolver.artifact(for: code.text, in: artifacts) else { return }
-        let key = LensKey.artifact(artifact.id)
-        guard cards[key] == nil, let frame = view.session.currentFrame else { return }
+        guard let code, let view, let key = CodeResolver.key(for: code.text, artifacts: artifacts, monuments: monuments),
+              cards[key] == nil, let frame = view.session.currentFrame, let parsed = LensKey.parse(key) else { return }
+        let artifact = parsed.kind == "artifact" ? artifacts.artifact(id: parsed.id) : nil
+        let monument = parsed.kind == "monument" ? monuments.monuments.first { $0.id == parsed.id } : nil
         let size = view.bounds.size
         let normalized = code.center.applying(frame.displayTransform(for: .portrait, viewportSize: size))
         let point = CGPoint(x: normalized.x * size.width, y: normalized.y * size.height)
@@ -274,10 +275,14 @@ final class MuseumLensModel {
         add(anchor, key: key)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
 
-        Task { [artifacts] in
-            guard let url = try? await artifacts.localModel(for: artifact),
-                  let model = try? await Entity(contentsOf: url) else { return }
-            let sizing: RealityToolkit.Sizing = artifact.realSizeMeters.map { .largest(min($0, 0.6)) } ?? .fit(0.22)
+        Task { [artifacts, monuments] in
+            let file: URL?
+            if let artifact { file = try? await artifacts.localModel(for: artifact) }
+            else if let monument { file = try? await monuments.localModel(monument) }
+            else { file = nil }
+            guard let file, let model = try? await Entity(contentsOf: file) else { return }
+            // Objects at real size (up to 60 cm, so they fit on a table); monuments as a 30 cm model.
+            let sizing: RealityToolkit.Sizing = artifact?.realSizeMeters.map { .largest(min($0, 0.6)) } ?? .fit(artifact == nil ? 0.3 : 0.22)
             let holder = RealityToolkit.holder(for: model, sizing: sizing)
             holder.name = "lens:\(key)"
             anchor.addChild(holder)

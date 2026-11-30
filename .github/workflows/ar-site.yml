@@ -1,0 +1,84 @@
+# The "no app needed" AR site on GitHub Pages: every artifact and monument as a page that opens in AR Quick Look
+# (Apple's built-in viewer) at real size, with printable QR labels. Scan a label with the iPhone Camera: no app.
+# Needs GitHub Pages turned on for this repository (Settings › Pages › Source: GitHub Actions).
+name: AR site
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/configure-pages@v5
+        id: pages
+
+      - name: Download the models
+        run: |
+          mkdir -p work/models
+          gh release download models-2 -R "$GITHUB_REPOSITORY" -p "*.usdz" -D work/models
+          gh release download landmarks-1 -R isaacrow/daldal-maps -p "Q*.usdz" -D work/models
+
+      - name: Real sizes
+        run: |
+          node -e '
+          const fs = require("fs");
+          const artifacts = require("./Alqami/Resources/Data/artifacts.json");
+          const monuments = require("./Alqami/Resources/Data/iraq-monuments.json");
+          // The same reading of museum sizes as the app (RealSize in Artifact.swift).
+          function meters(text) {
+            if (!text) return null;
+            let s = text.replace(/[٠-٩]/g, (c) => c.charCodeAt(0) - 0x660).replace(/٫/g, ".").replace(/\([^)]*\)/g, "");
+            const n = (s.match(/\d+(?:[.,]\d+)?/g) || []).map((v) => +v.replace(",", "."));
+            if (!n.length) return null;
+            const f = /مم|mm/i.test(s) ? 0.001 : /سم|cm/i.test(s) ? 0.01 : /( م|م$| m|m$)/.test(s) ? 1 : 0.01;
+            const v = Math.max(...n) * f;
+            return v >= 0.003 && v <= 120 ? v : null;
+          }
+          const sizes = {};
+          for (const a of artifacts) {
+            const m = meters(a.dimensions);
+            sizes[a.id.replace(/[^A-Za-z0-9._-]/g, "_") + ".usdz"] = { largest: m ?? 0.3 };
+          }
+          for (const m of monuments) sizes[m.model] = { height: m.height ?? 10 };
+          fs.writeFileSync("work/sizes.json", JSON.stringify(sizes));'
+          pip install -q usd-core
+          python scripts/usdz_real_size.py work/sizes.json work/models site/models
+
+      - name: Pages and QR labels
+        run: |
+          npm install --no-save qrcode
+          node scripts/make_ar_site.mjs "${{ steps.pages.outputs.base_url }}" site
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment

@@ -8,6 +8,25 @@ import Vision
 /// - a bare object id, "ALQ-…" or "KFL-…"
 /// - alqami.net/artifact/<slug>
 enum CodeResolver {
+    /// The Lens key ("artifact:<id>", "monument:<QID>") for a QR label, an Alqami AR-site link or an alqami:// link.
+    static func key(for text: String, artifacts: ArtifactStore, monuments: MonumentStore) -> String? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let url = URL(string: text) {
+            // alqami://artifact/<id>, alqami://monument/<QID>
+            if url.scheme?.lowercased() == "alqami", let kind = url.host(), let id = url.pathComponents.dropFirst().first {
+                return "\(kind):\(id)"
+            }
+            // The no-app AR site: …/ar/<id>/
+            if let id = url.path().firstMatch(of: /\/ar\/([^\/]+)/).map({ String($0.output.1) }) {
+                if monuments.monuments.contains(where: { $0.id == id }) { return LensKey.monument(id) }
+                if let artifact = artifacts.artifacts.first(where: { ModelNaming.usdzName(for: $0.id) == "\(id).usdz" }) {
+                    return LensKey.artifact(artifact.id)
+                }
+            }
+        }
+        return artifact(for: text, in: artifacts).map { LensKey.artifact($0.id) }
+    }
+
     static func artifact(for text: String, in store: ArtifactStore) -> Artifact? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if let url = URL(string: text), let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" {

@@ -47,6 +47,10 @@ targets:
         NSSpeechRecognitionUsageDescription: "لفهم سؤالك المنطوق على الجهاز. To understand your spoken question on the device."
         NSPhotoLibraryAddUsageDescription: "لحفظ صور الواقع المعزز. To save AR photos."
         ITSAppUsesNonExemptEncryption: false
+        # alqami://artifact/<id> and alqami://monument/<QID>, used by the no-app AR site and AR Quick Look's button.
+        CFBundleURLTypes:
+          - CFBundleURLName: net.alqami.app
+            CFBundleURLSchemes: [alqami]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: net.alqami.app

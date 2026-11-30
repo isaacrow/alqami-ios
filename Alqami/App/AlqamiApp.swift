@@ -32,8 +32,20 @@ struct AlqamiApp: App {
 
 struct RootView: View {
     @Environment(AppSettings.self) private var settings
+    @Environment(ArtifactStore.self) private var artifacts
+    @Environment(MonumentStore.self) private var monuments
+    @State private var linked: String?
 
     var body: some View {
+        tabs
+            // alqami://artifact/<id> and alqami://monument/<QID>: from the AR site, AR Quick Look's button, or a QR.
+            .onOpenURL { url in linked = CodeResolver.key(for: url.absoluteString, artifacts: artifacts, monuments: monuments) }
+            .sheet(isPresented: Binding(get: { linked != nil }, set: { if !$0 { linked = nil } })) {
+                if let linked { LensResultSheet(key: linked) }
+            }
+    }
+
+    private var tabs: some View {
         TabView {
             Tab(settings.t("المتحف", "Museum"), systemImage: "building.columns") { CatalogView() }
             Tab(settings.t("العراق", "Iraq"), systemImage: "map") { MonumentsView() }
