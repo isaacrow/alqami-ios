@@ -1,0 +1,11 @@
+# Xcode
+Alqami.xcodeproj/
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+
+# Model conversion
+out/
+scripts/node_modules/
+.DS_Store

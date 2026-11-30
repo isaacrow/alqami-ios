@@ -1,0 +1,147 @@
+import SwiftUI
+
+/// The collection: search, categories, favourites, and a grid of objects.
+struct CatalogView: View {
+    @Environment(AppSettings.self) private var settings
+    @Environment(ArtifactStore.self) private var store
+    @State private var query = ""
+    @State private var category: String?
+    @State private var favoritesOnly = false
+
+    private var results: [Artifact] {
+        store.search(query, category: category, favorites: favoritesOnly ? settings.favorites : nil)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                    hero
+                    filters
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: Theme.Spacing.m)], spacing: Theme.Spacing.m) {
+                        ForEach(results) { artifact in
+                            NavigationLink(value: artifact) { ArtifactCard(artifact: artifact) }
+                                .buttonStyle(.plain)
+                        }
+                    }
+                    if results.isEmpty {
+                        ContentUnavailableView.search(text: query)
+                    }
+                }
+                .padding(Theme.Spacing.l)
+            }
+            .background(Theme.background.ignoresSafeArea())
+            .searchable(text: $query, prompt: settings.t("ابحث في المقتنيات", "Search the collection"))
+            .navigationDestination(for: Artifact.self) { ArtifactDetailView(artifact: $0) }
+            .toolbar {
+                ToolbarItem(placement: .principal) { AlqamiLogo(height: 26) }
+                ToolbarItem(placement: .topBarTrailing) { LanguageMenu() }
+            }
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    private var hero: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+            Text(settings.t("متحف علقمي للتراث", "Alqami Heritage Museum"))
+                .font(.largeTitle.weight(.bold))
+            Text(settings.t("\(store.artifacts.count) قطعة من متحف الكفيل، والشرق الأدنى القديم، والمخطوطات والفنون الإسلامية. افتح أي قطعة لتراها ثلاثية الأبعاد أو بحجمها الحقيقي في غرفتك.",
+                            "\(store.artifacts.count) objects from the Al-Kafeel Museum, the Ancient Near East, manuscripts and Islamic art. Open one to turn it in 3D or stand it in your room at real size."))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var filters: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Theme.Spacing.s) {
+                chip(settings.t("الكل", "All"), selected: category == nil && !favoritesOnly) {
+                    category = nil
+                    favoritesOnly = false
+                }
+                chip(settings.t("المفضلة", "Favourites"), systemImage: "heart.fill", selected: favoritesOnly) {
+                    favoritesOnly.toggle()
+                }
+                ForEach(store.categories, id: \.id) { entry in
+                    chip(entry.label.text(settings.language), selected: category == entry.id) {
+                        category = category == entry.id ? nil : entry.id
+                    }
+                }
+            }
+        }
+    }
+
+    private func chip(_ title: String, systemImage: String? = nil, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                if let systemImage { Image(systemName: systemImage) }
+                Text(title)
+            }
+            .font(.subheadline.weight(.medium))
+            .padding(.horizontal, Theme.Spacing.m)
+            .padding(.vertical, Theme.Spacing.s)
+            .foregroundStyle(selected ? Theme.ink : .primary)
+            .background(selected ? AnyShapeStyle(Theme.gold) : AnyShapeStyle(.white.opacity(0.08)), in: .capsule)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct ArtifactCard: View {
+    let artifact: Artifact
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            RemoteImage(url: artifact.imageURL)
+                .frame(height: 150)
+                .frame(maxWidth: .infinity)
+                .clipShape(.rect(cornerRadius: 16))
+                .overlay(alignment: .topTrailing) {
+                    if settings.isFavorite(artifact.id) {
+                        Image(systemName: "heart.fill").foregroundStyle(Theme.gold).padding(8)
+                    }
+                }
+            Text(artifact.title.text(settings.language))
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(2)
+            Text(artifact.period.text(settings.language))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .padding(Theme.Spacing.s)
+        .background(Theme.card, in: .rect(cornerRadius: 20))
+        .contentShape(.rect)
+    }
+}
+
+/// A photo from the web with a quiet placeholder.
+struct RemoteImage: View {
+    let url: URL?
+    var contentMode: ContentMode = .fill
+
+    var body: some View {
+        AsyncImage(url: url, transaction: Transaction(animation: .smooth)) { phase in
+            switch phase {
+            case .success(let image):
+                image.resizable().aspectRatio(contentMode: contentMode)
+            case .failure:
+                placeholder(systemImage: "photo")
+            default:
+                placeholder(systemImage: nil)
+            }
+        }
+    }
+
+    private func placeholder(systemImage: String?) -> some View {
+        ZStack {
+            Rectangle().fill(.white.opacity(0.05))
+            if let systemImage {
+                Image(systemName: systemImage).foregroundStyle(.secondary)
+            } else {
+                ProgressView()
+            }
+        }
+    }
+}

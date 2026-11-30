@@ -1,0 +1,310 @@
+@preconcurrency import ARKit
+import AVFoundation
+import Observation
+import RealityKit
+import UIKit
+
+/// What the Lens found, ready to be shown: an artifact or a monument, by key ("artifact:<id>", "monument:<id>").
+enum LensKey {
+    static func artifact(_ id: String) -> String { "artifact:\(id)" }
+    static func monument(_ id: String) -> String { "monument:\(id)" }
+
+    static func parse(_ key: String) -> (kind: String, id: String)? {
+        guard let colon = key.firstIndex(of: ":") else { return nil }
+        return (String(key[..<colon]), String(key[key.index(after: colon)...]))
+    }
+}
+
+/// The Museum Lens: point the camera at an object and Alqami says what it is, with a floating card anchored to it.
+///
+/// Three recognisers run together:
+/// 1. ARKit object detection, for objects a curator taught in the Studio (Documents/ReferenceObjects) or shipped in
+///    the app's "AR Objects" resource group. The card is anchored to the object itself and follows it.
+/// 2. ARKit image tracking, for manuscript pages and flat works: the card and Alqami 8's page pins sit on the page.
+/// 3. Vision feature prints against every catalogue photo, for everything else. A steady match places a card where
+///    the camera points.
+@Observable
+final class MuseumLensModel {
+    enum Status: Equatable {
+        case starting
+        case indexing(done: Int, total: Int)
+        case looking
+        case unsupported
+        case cameraDenied
+    }
+
+    private(set) var status: Status = .starting
+    /// The Vision guess for what's in the middle of the picture.
+    private(set) var guess: FeaturePrintIndex.Match?
+    /// Keys with a card in the scene.
+    private(set) var shown: [String] = []
+    /// What the visitor tapped, for the detail sheet.
+    var opened: String?
+
+    /// Shared across visits so the index is built once per launch (and read from disk after the first).
+    static let index = FeaturePrintIndex()
+
+    @ObservationIgnored private let artifacts: ArtifactStore
+    @ObservationIgnored private let monuments: MonumentStore
+    @ObservationIgnored private let language: AppLanguage
+    @ObservationIgnored private weak var view: ARView?
+    @ObservationIgnored private var config: ARWorldTrackingConfiguration?
+    @ObservationIgnored private let delegate = LensSessionDelegate(index: MuseumLensModel.index)
+    @ObservationIgnored private var cards: [String: AnchorEntity] = [:]
+
+    init(artifacts: ArtifactStore, monuments: MonumentStore, language: AppLanguage) {
+        self.artifacts = artifacts
+        self.monuments = monuments
+        self.language = language
+    }
+
+    // MARK: Lifecycle
+
+    func start(in view: ARView) {
+        self.view = view
+        guard ARWorldTrackingConfiguration.isSupported else { status = .unsupported; return }
+        if AVCaptureDevice.authorizationStatus(for: .video) == .denied { status = .cameraDenied; return }
+
+        let config = RealityToolkit.worldTracking(for: view)
+        config.detectionObjects = Self.referenceObjects()
+        config.maximumNumberOfTrackedImages = 2
+        self.config = config
+        view.session.run(config)
+        ARCameraWatchdog.watch(view.session, configuration: config)
+
+        delegate.onMatch = { [weak self] match in self?.handle(match) }
+        delegate.onAnchors = { [weak self] found in self?.handle(found) }
+        delegate.attach(to: view.session)
+
+        Task { await addPageImages() }
+        Task { await buildIndex() }
+    }
+
+    func stop() {
+        view?.session.pause()
+    }
+
+    /// Taught objects (Studio) and any shipped in the app's "AR Objects" group, named by their artifact key.
+    private static func referenceObjects() -> Set<ARReferenceObject> {
+        var objects = ARReferenceObject.referenceObjects(inGroupNamed: "AR Objects", bundle: nil) ?? []
+        let files = (try? FileManager.default.contentsOfDirectory(at: ScanLibrary.referenceObjects, includingPropertiesForKeys: nil)) ?? []
+        for file in files where file.pathExtension == "arobject" {
+            if let object = try? ARReferenceObject(archiveURL: file) {
+                object.name = LensKey.artifact(file.deletingPathExtension().lastPathComponent)
+                objects.insert(object)
+            }
+        }
+        return objects
+    }
+
+    /// Manuscript pages and flat works become tracked images, at their real width when the record gives it.
+    private func addPageImages() async {
+        let pages = artifacts.artifacts.filter { $0.flat || !$0.pagePins.isEmpty }
+        var images = Set<ARReferenceImage>()
+        for artifact in pages {
+            guard let url = artifact.pageImageURL,
+                  let (data, _) = try? await URLSession.shared.data(from: url),
+                  let image = UIImage(data: data)?.cgImage else { continue }
+            let width = CGFloat(artifact.realSizeMeters ?? 0.25)
+            let reference = ARReferenceImage(image, orientation: .up, physicalWidth: width)
+            reference.name = LensKey.artifact(artifact.id)
+            images.insert(reference)
+        }
+        guard !images.isEmpty, let view, let config else { return }
+        config.detectionImages = images
+        view.session.run(config)
+    }
+
+    private func buildIndex() async {
+        var entries: [FeaturePrintIndex.Entry] = artifacts.artifacts.compactMap { artifact in
+            artifact.imageURL.map { FeaturePrintIndex.Entry(key: LensKey.artifact(artifact.id), url: $0) }
+        }
+        entries += monuments.monuments.compactMap { monument in
+            monument.image.map { FeaturePrintIndex.Entry(key: LensKey.monument(monument.id), url: $0) }
+        }
+        let total = entries.count
+        status = .indexing(done: 0, total: total)
+        await Self.index.build(entries) { done in
+            Task { @MainActor [weak self] in
+                guard let self, case .indexing = self.status else { return }
+                self.status = done >= total ? .looking : .indexing(done: done, total: total)
+            }
+        }
+        status = .looking
+    }
+
+    // MARK: Results
+
+    private func handle(_ match: FeaturePrintIndex.Match?) {
+        guard match != guess else { return }
+        guess = match
+        guard let match, cards[match.key] == nil, let view else { return }
+        // Pin a card over what the camera points at.
+        let center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        guard let hit = view.raycast(from: center, allowing: .estimatedPlane, alignment: .any).first else { return }
+        let anchor = AnchorEntity(world: hit.worldTransform)
+        let card = makeCard(for: match.key)
+        card.position = [0, 0.18, 0]
+        anchor.addChild(card)
+        add(anchor, key: match.key)
+    }
+
+    private func handle(_ found: [DetectedAnchor]) {
+        for item in found where cards[item.name] == nil {
+            let anchor = AnchorEntity(.anchor(identifier: item.id))
+            let card = makeCard(for: item.name)
+            if item.isImage {
+                // The page lies in the anchor's x-z plane; the card stands just above its top edge.
+                card.position = [0, 0.02, -item.size.z / 2 - 0.08]
+                if let artifact = LensKey.parse(item.name).flatMap({ artifacts.artifact(id: $0.id) }) {
+                    for (index, pin) in artifact.pagePins.enumerated() {
+                        let marker = RealityToolkit.pin()
+                        marker.name = "lens:\(item.name)#\(index)"
+                        marker.position = [Float(pin.x - 0.5) * item.size.x, 0.004, Float(pin.y - 0.5) * item.size.z]
+                        anchor.addChild(marker)
+                    }
+                }
+            } else {
+                card.position = item.center + [0, item.size.y / 2 + 0.09, 0]
+            }
+            anchor.addChild(card)
+            add(anchor, key: item.name)
+        }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+
+    private func add(_ anchor: AnchorEntity, key: String) {
+        view?.scene.addAnchor(anchor)
+        cards[key] = anchor
+        shown.append(key)
+    }
+
+    private func makeCard(for key: String) -> Entity {
+        let (title, detail) = describe(key)
+        let card = RealityToolkit.card(title: title, detail: detail)
+        card.name = "lens:\(key)"
+        return card
+    }
+
+    func describe(_ key: String) -> (String, String?) {
+        guard let parsed = LensKey.parse(key) else { return (key, nil) }
+        if parsed.kind == "artifact", let artifact = artifacts.artifact(id: parsed.id) {
+            return (artifact.title.text(language), artifact.period.text(language))
+        }
+        if parsed.kind == "monument", let monument = monuments.monuments.first(where: { $0.id == parsed.id }) {
+            return (monument.name(language), monument.summary(language))
+        }
+        return (parsed.id, nil)
+    }
+
+    /// Opens what the visitor tapped: a card, or a pin on a page.
+    func tap(at point: CGPoint) {
+        guard let view else { return }
+        var entity = view.entity(at: point)
+        while let current = entity {
+            if current.name.hasPrefix("lens:") {
+                let key = String(current.name.dropFirst(5)).split(separator: "#").first.map(String.init)
+                opened = key
+                return
+            }
+            entity = current.parent
+        }
+    }
+
+    /// Clears the cards so the visitor can scan again.
+    func reset() {
+        for anchor in cards.values { anchor.removeFromParent() }
+        cards = [:]
+        shown = []
+        guess = nil
+    }
+}
+
+/// A detected object or page, with what's needed to place a card on it.
+nonisolated struct DetectedAnchor: Sendable {
+    let id: UUID
+    let name: String
+    let isImage: Bool
+    /// Image: physical width (x) and height (z). Object: extent.
+    let size: SIMD3<Float>
+    let center: SIMD3<Float>
+
+    init?(_ anchor: ARAnchor) {
+        if let image = anchor as? ARImageAnchor, let name = image.referenceImage.name {
+            let size = image.referenceImage.physicalSize
+            self.init(id: anchor.identifier, name: name, isImage: true,
+                      size: SIMD3(Float(size.width), 0, Float(size.height)), center: .zero)
+        } else if let object = anchor as? ARObjectAnchor, let name = object.referenceObject.name {
+            self.init(id: anchor.identifier, name: name, isImage: false,
+                      size: object.referenceObject.extent, center: object.referenceObject.center)
+        } else {
+            return nil
+        }
+    }
+
+    init(id: UUID, name: String, isImage: Bool, size: SIMD3<Float>, center: SIMD3<Float>) {
+        self.id = id
+        self.name = name
+        self.isImage = isImage
+        self.size = size
+        self.center = center
+    }
+}
+
+/// Receives camera frames and anchors on a background queue; reports back on the main actor.
+final class LensSessionDelegate: NSObject, ARSessionDelegate {
+    var onMatch: (FeaturePrintIndex.Match?) -> Void = { _ in }
+    var onAnchors: ([DetectedAnchor]) -> Void = { _ in }
+
+    private let queue = DispatchQueue(label: "net.alqami.lens", qos: .userInitiated)
+    private nonisolated let index: FeaturePrintIndex
+    private nonisolated let gate = FrameGate()
+
+    init(index: FeaturePrintIndex) {
+        self.index = index
+    }
+
+    func attach(to session: ARSession) {
+        session.delegateQueue = queue
+        session.delegate = self
+    }
+
+    nonisolated func session(_ session: ARSession, didUpdate frame: ARFrame) {
+        guard gate.shouldProcess(frame.timestamp), index.count > 0 else { return }
+        // The middle of the picture, where visitors point at things. Portrait: the sensor image is turned right.
+        let region = CGRect(x: 0.2, y: 0.2, width: 0.6, height: 0.6)
+        let match = FeaturePrintIndex.featurePrint(of: frame.capturedImage, orientation: .right, region: region)
+            .flatMap { index.match($0) }
+        let steady = gate.steady(match)
+        Task { @MainActor in self.onMatch(steady) }
+    }
+
+    nonisolated func session(_ session: ARSession, didAdd anchors: [ARAnchor]) {
+        let found = anchors.compactMap(DetectedAnchor.init)
+        guard !found.isEmpty else { return }
+        Task { @MainActor in self.onAnchors(found) }
+    }
+}
+
+/// About two recognitions a second, and a match only counts after three in a row agree.
+nonisolated final class FrameGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var last: TimeInterval = 0
+    private var streakKey: String?
+    private var streak = 0
+
+    func shouldProcess(_ timestamp: TimeInterval) -> Bool {
+        lock.withLock {
+            guard timestamp - last > 0.45 else { return false }
+            last = timestamp
+            return true
+        }
+    }
+
+    func steady(_ match: FeaturePrintIndex.Match?) -> FeaturePrintIndex.Match? {
+        lock.withLock {
+            if match?.key == streakKey { streak += 1 } else { streakKey = match?.key; streak = 1 }
+            return streak >= 3 ? match : nil
+        }
+    }
+}

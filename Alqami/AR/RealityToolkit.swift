@@ -1,0 +1,178 @@
+import ARKit
+import RealityKit
+import UIKit
+
+/// RealityKit building blocks shared by every AR room.
+enum RealityToolkit {
+    /// How big to show a model.
+    enum Sizing: Equatable {
+        /// Real size: the model's tallest side becomes `height` metres.
+        case height(Double)
+        /// Real size: the model's largest side becomes `meters`.
+        case largest(Double)
+        /// Already in metres (Object Capture scans).
+        case native
+        /// Fit inside a box this many metres across (tabletop and the 3D viewer).
+        case fit(Double)
+    }
+
+    /// Wraps a loaded model in a holder that stands on the ground at the origin, scaled as asked, with collision
+    /// for gestures and taps. The holder's scale stays 1, so gestures start from the real size.
+    static func holder(for model: Entity, sizing: Sizing) -> ModelEntity {
+        let bounds = model.visualBounds(relativeTo: nil)
+        let extents = bounds.extents
+        let largest = max(extents.x, extents.y, extents.z)
+        let factor: Float
+        switch sizing {
+        case .height(let meters): factor = extents.y > 0 ? Float(meters) / extents.y : 1
+        case .largest(let meters): factor = largest > 0 ? Float(meters) / largest : 1
+        case .native: factor = 1
+        case .fit(let meters): factor = largest > 0 ? Float(meters) / largest : 1
+        }
+        model.scale *= SIMD3(repeating: factor)
+        // Centre on x/z and stand on y = 0.
+        model.position = SIMD3(-bounds.center.x * factor, -bounds.min.y * factor, -bounds.center.z * factor)
+
+        let holder = ModelEntity()
+        holder.name = "holder"
+        holder.addChild(model)
+        let size = extents * factor
+        let shape = ShapeResource.generateBox(size: size).offsetBy(translation: SIMD3(0, size.y / 2, 0))
+        holder.components.set(CollisionComponent(shapes: [shape]))
+        holder.components.set(InputTargetComponent())
+        castShadows(holder)
+        return holder
+    }
+
+    /// Soft contact shadows under every mesh, so models sit on the real floor instead of floating.
+    static func castShadows(_ entity: Entity) {
+        if entity.components.has(ModelComponent.self) {
+            entity.components.set(GroundingShadowComponent(castsShadow: true))
+        }
+        for child in entity.children { castShadows(child) }
+    }
+
+    /// The sun: a directional light with real shadows. `hour` 5...19 moves it across the sky from east to west.
+    static func makeSun(hour: Double = 15) -> DirectionalLight {
+        let sun = DirectionalLight()
+        sun.name = "sun"
+        sun.light.intensity = 6_000
+        sun.light.color = .white
+        sun.shadow = DirectionalLightComponent.Shadow(maximumDistance: 80, depthBias: 3)
+        aim(sun, hour: hour)
+        return sun
+    }
+
+    /// Points the sun for an hour of the day in Iraq (rough: sunrise 6, noon high in the south, sunset 18).
+    static func aim(_ sun: DirectionalLight, hour: Double) {
+        let t = min(max((hour - 6) / 12, 0), 1) // 0 at sunrise, 1 at sunset
+        // Where the sun is seen from: east (+x) at sunrise, south (+z, since -z is north) at noon, west (-x) at sunset.
+        let around = Float(t * .pi)
+        let elevation = Float(max(0.08, sin(t * .pi)) * 1.15)
+        let direction = SIMD3<Float>(cos(elevation) * cos(around), sin(elevation), cos(elevation) * sin(around))
+        sun.look(at: .zero, from: direction * 10, relativeTo: nil)
+        // Warm light near sunrise and sunset.
+        let warmth = CGFloat(1 - sin(t * .pi))
+        sun.light.color = UIColor(red: 1, green: 1 - 0.25 * warmth, blue: 1 - 0.5 * warmth, alpha: 1)
+        sun.light.intensity = Float(2_500 + 5_500 * sin(t * .pi))
+    }
+
+    // MARK: Floating cards
+
+    /// A label card that always faces the visitor: title, a line of detail, and a gold edge.
+    static func card(title: String, detail: String?, width: Float = 0.32) -> Entity {
+        let card = Entity()
+        card.name = "card"
+        card.components.set(BillboardComponent())
+
+        let titleMesh = MeshResource.generateText(title, extrusionDepth: 0.001,
+                                                  font: .systemFont(ofSize: 0.026, weight: .bold),
+                                                  containerFrame: CGRect(x: 0, y: 0, width: CGFloat(width - 0.04), height: 0.07),
+                                                  alignment: .center, lineBreakMode: .byWordWrapping)
+        let titleEntity = ModelEntity(mesh: titleMesh, materials: [UnlitMaterial(color: .white)])
+        var height: Float = titleMesh.bounds.extents.y + 0.04
+
+        var detailEntity: ModelEntity?
+        if let detail, !detail.isEmpty {
+            let mesh = MeshResource.generateText(detail, extrusionDepth: 0.001,
+                                                 font: .systemFont(ofSize: 0.016, weight: .regular),
+                                                 containerFrame: CGRect(x: 0, y: 0, width: CGFloat(width - 0.04), height: 0.09),
+                                                 alignment: .center, lineBreakMode: .byTruncatingTail)
+            let entity = ModelEntity(mesh: mesh, materials: [UnlitMaterial(color: UIColor(white: 0.85, alpha: 1))])
+            height += mesh.bounds.extents.y + 0.012
+            detailEntity = entity
+        }
+
+        let backing = ModelEntity(mesh: .generatePlane(width: width, height: height, cornerRadius: 0.018),
+                                  materials: [UnlitMaterial(color: UIColor(red: 0.08, green: 0.065, blue: 0.04, alpha: 0.88))])
+        let edge = ModelEntity(mesh: .generatePlane(width: width + 0.006, height: height + 0.006, cornerRadius: 0.02),
+                               materials: [UnlitMaterial(color: UIColor(red: 0.85, green: 0.69, blue: 0.38, alpha: 1))])
+        edge.position.z = -0.001
+        card.addChild(edge)
+        card.addChild(backing)
+
+        // Text meshes grow from their container's origin; place them from the top of the card.
+        let top = height / 2 - 0.02
+        let titleBounds = titleMesh.bounds
+        titleEntity.position = SIMD3(-titleBounds.center.x, top - titleBounds.max.y, 0.002)
+        card.addChild(titleEntity)
+        if let detailEntity, let bounds = detailEntity.model?.mesh.bounds {
+            detailEntity.position = SIMD3(-bounds.center.x, top - titleBounds.extents.y - 0.012 - bounds.max.y, 0.002)
+            card.addChild(detailEntity)
+        }
+
+        card.components.set(CollisionComponent(shapes: [.generateBox(width: width, height: height, depth: 0.01)]))
+        card.components.set(InputTargetComponent())
+        return card
+    }
+
+    /// A glowing gold pin, for points on manuscript pages.
+    static func pin() -> ModelEntity {
+        var material = PhysicallyBasedMaterial()
+        material.baseColor = .init(tint: UIColor(red: 0.85, green: 0.69, blue: 0.38, alpha: 1))
+        material.emissiveColor = .init(color: UIColor(red: 0.85, green: 0.6, blue: 0.2, alpha: 1))
+        material.emissiveIntensity = 2
+        let pin = ModelEntity(mesh: .generateSphere(radius: 0.006), materials: [material])
+        pin.components.set(CollisionComponent(shapes: [.generateSphere(radius: 0.015)]))
+        pin.components.set(InputTargetComponent())
+        return pin
+    }
+
+    // MARK: Session
+
+    /// World tracking with everything the iPhone offers: planes, LiDAR mesh and occlusion, people in front of
+    /// models, and real reflections.
+    static func worldTracking(for view: ARView, heading: Bool = false) -> ARWorldTrackingConfiguration {
+        let config = ARWorldTrackingConfiguration()
+        config.worldAlignment = heading ? .gravityAndHeading : .gravity
+        config.planeDetection = [.horizontal, .vertical]
+        config.environmentTexturing = .automatic
+        if ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) {
+            config.sceneReconstruction = .mesh
+            view.environment.sceneUnderstanding.options.insert(.occlusion)
+            view.environment.sceneUnderstanding.options.insert(.receivesLighting)
+        }
+        if ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth) {
+            config.frameSemantics.insert(.personSegmentationWithDepth)
+        }
+        return config
+    }
+
+    static var hasLiDAR: Bool { ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) }
+}
+
+/// Sometimes the camera starts black: the session runs but no picture arrives, usually because the previous AR
+/// screen hadn't released the camera yet. If no frame has arrived after a moment, restart once or twice (from Daldal).
+enum ARCameraWatchdog {
+    static func watch(_ session: ARSession, configuration: ARConfiguration, attempts: Int = 2) {
+        Task { @MainActor in
+            for _ in 0..<attempts {
+                try? await Task.sleep(for: .seconds(2.5))
+                if session.currentFrame != nil { return }
+                session.pause()
+                try? await Task.sleep(for: .milliseconds(300))
+                session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
+            }
+        }
+    }
+}

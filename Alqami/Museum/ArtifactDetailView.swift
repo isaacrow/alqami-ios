@@ -1,0 +1,144 @@
+import SwiftUI
+
+/// One object: its 3D model, the museum's record, and the ways to see it in AR or ask about it.
+struct ArtifactDetailView: View {
+    let artifact: Artifact
+    @Environment(AppSettings.self) private var settings
+    @Environment(ArtifactStore.self) private var store
+    @State private var showAR = false
+    @State private var askGuide = false
+    @State private var speech = Narrator()
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                ModelViewer { try await store.localModel(for: artifact) }
+                    .frame(height: 360)
+                    .clipShape(.rect(cornerRadius: Theme.cornerRadius))
+                    .overlay(alignment: .bottomLeading) {
+                        if artifact.isAIReconstruction {
+                            Label(settings.t("نموذج معاد بناؤه بالذكاء الاصطناعي من صورة واحدة", "AI reconstruction from one photo"),
+                                  systemImage: "sparkles")
+                                .font(.caption2)
+                                .padding(8)
+                                .glassEffect(.regular, in: .capsule)
+                                .padding(10)
+                        }
+                    }
+
+                actions
+                header
+
+                Text(artifact.description.text(settings.language))
+                    .font(.body)
+                    .lineSpacing(4)
+
+                if !artifact.facts.isEmpty || artifact.dimensions != nil {
+                    record
+                }
+
+                if let url = artifact.canonicalURL {
+                    Link(destination: url) {
+                        Label(settings.t("السجل الأصلي", "Original record"), systemImage: "link")
+                    }
+                    .font(.footnote)
+                }
+            }
+            .padding(Theme.Spacing.l)
+        }
+        .background(Theme.background.ignoresSafeArea())
+        .navigationTitle(artifact.itemCode)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    settings.toggleFavorite(artifact.id)
+                } label: {
+                    Image(systemName: settings.isFavorite(artifact.id) ? "heart.fill" : "heart")
+                }
+                .accessibilityLabel(settings.t("المفضلة", "Favourite"))
+            }
+        }
+        .fullScreenCover(isPresented: $showAR) {
+            LifeSizeARView(item: placeable)
+        }
+        .sheet(isPresented: $askGuide) {
+            NavigationStack { GuideChatView(persona: .alqami, topic: .artifact(artifact)) }
+        }
+        .onDisappear { speech.stop() }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+            Text(artifact.categoryLabel.text(settings.language))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Theme.gold)
+            Text(artifact.title.text(settings.language))
+                .font(.title.weight(.bold))
+            if let subtitle = artifact.subtitle {
+                Text(subtitle.text(settings.language)).font(.subheadline).foregroundStyle(.secondary)
+            }
+            Text("\(artifact.period.text(settings.language)) · \(artifact.institution.text(settings.language))")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var actions: some View {
+        HStack(spacing: Theme.Spacing.s) {
+            Button(settings.t("بحجمه الحقيقي", "Real size in AR"), systemImage: "arkit") { showAR = true }
+                .buttonStyle(.glassProminent)
+            Button(settings.t("اسأل", "Ask"), systemImage: "sparkles") { askGuide = true }
+                .buttonStyle(.glass)
+            Button(speech.isSpeaking ? settings.t("إيقاف", "Stop") : settings.t("استمع", "Listen"),
+                   systemImage: speech.isSpeaking ? "stop.fill" : "speaker.wave.2") {
+                if speech.isSpeaking {
+                    speech.stop()
+                } else {
+                    speech.speak("\(artifact.title.text(settings.language)). \(artifact.description.text(settings.language))",
+                                 language: settings.language)
+                }
+            }
+            .buttonStyle(.glass)
+        }
+    }
+
+    private var record: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            Text(settings.t("بطاقة المتحف", "Museum record")).font(.headline)
+            if let dimensions = artifact.dimensions {
+                row(settings.t("الأبعاد", "Dimensions"), dimensions)
+            }
+            if let material = artifact.material {
+                row(settings.t("المادة", "Material"), material.text(settings.language))
+            }
+            ForEach(Array(artifact.facts.enumerated()), id: \.offset) { _, fact in
+                row(fact.label.text(settings.language), fact.value)
+            }
+        }
+        .padding(Theme.Spacing.l)
+        .background(Theme.card, in: .rect(cornerRadius: Theme.cornerRadius))
+    }
+
+    private func row(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(label).font(.footnote).foregroundStyle(.secondary).frame(width: 110, alignment: .leading)
+            Text(value).font(.footnote)
+        }
+    }
+
+    private var placeable: Placeable {
+        let sizing: RealityToolkit.Sizing = artifact.realSizeMeters.map { .largest($0) } ?? .fit(0.4)
+        let size = artifact.realSizeMeters.map { settings.t("الحجم الحقيقي \(Int(($0 * 100).rounded())) سم", "Real size \(Int(($0 * 100).rounded())) cm") }
+        return Placeable(
+            id: artifact.id,
+            title: artifact.title.text(settings.language),
+            subtitle: size ?? settings.t("الحجم الحقيقي غير مسجّل، يُعرض بحجم تقريبي", "Real size not recorded: shown at an approximate size"),
+            sizing: sizing,
+            realHeight: artifact.realSizeMeters,
+            site: nil,
+            note: artifact.isAIReconstruction ? settings.t("الجوانب المخفية تقدير بالذكاء الاصطناعي", "Hidden sides are an AI estimate") : nil,
+            load: { [store, artifact] in try await store.localModel(for: artifact) }
+        )
+    }
+}

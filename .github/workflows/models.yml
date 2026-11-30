@@ -1,0 +1,41 @@
+# Converts Alqami 8's GLB artifact models to USDZ (RealityKit can't open GLB) and publishes them as the
+# "models-1" release that the app reads (AppConfig.artifactModels). Run by hand: Actions › Artifact models › Run.
+name: Artifact models
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Blender 4.2 LTS
+        run: |
+          curl -sL https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz | tar -xJ
+          echo "$PWD/blender-4.2.3-linux-x64" >> "$GITHUB_PATH"
+
+      - name: Install the glTF tools
+        working-directory: scripts
+        run: npm install --no-save @gltf-transform/core@4 @gltf-transform/extensions@4 meshoptimizer draco3dgltf
+
+      - name: Convert
+        run: bash scripts/build_models.sh Alqami/Resources/Data/artifacts.json out
+
+      - name: Publish
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: models-1
+          name: Artifact models (USDZ)
+          files: |
+            out/*.usdz
+            out/artifact-models.json

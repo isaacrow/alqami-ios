@@ -1,0 +1,55 @@
+# XcodeGen spec. On a Mac: `brew install xcodegen && xcodegen generate`, then open Alqami.xcodeproj.
+# No third-party packages: everything is Apple frameworks (SwiftUI, RealityKit, ARKit, Vision, Core ML,
+# Foundation Models, AVFoundation, CoreLocation).
+name: Alqami
+options:
+  bundleIdPrefix: net.alqami
+  deploymentTarget:
+    iOS: "26.0"
+  developmentLanguage: en
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    SWIFT_STRICT_CONCURRENCY: complete
+    DEVELOPMENT_TEAM: "" # set your Apple team ID here
+    TARGETED_DEVICE_FAMILY: "1,2"
+
+targets:
+  Alqami:
+    type: application
+    platform: iOS
+    sources:
+      - path: Alqami
+    info:
+      path: Alqami/Info.plist
+      properties:
+        CFBundleDisplayName: علقمي
+        CFBundleShortVersionString: "1.0.0"
+        CFBundleVersion: "1"
+        CFBundleLocalizations: [ar, en]
+        CFBundleDevelopmentRegion: ar
+        NSHumanReadableCopyright: "Designed and developed by Isaac Faleh Ali Almohammed (اسحاق فالح علي آل محمد)"
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UIRequiredDeviceCapabilities: [arkit]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad:
+          [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        NSCameraUsageDescription: "علقمي يستخدم الكاميرا للتعرف على القطع الأثرية، ومسحها ثلاثياً، وعرض المعالم بحجمها الحقيقي. Alqami uses the camera to recognise artifacts, scan objects in 3D and show monuments at real size."
+        NSLocationWhenInUseUsageDescription: "لوضع المعلم في مكانه الحقيقي عندما تكون في موقعه. To place a monument where it really stands when you are at its site."
+        NSMicrophoneUsageDescription: "لتسأل المرشد بصوتك. To ask the guide with your voice."
+        NSSpeechRecognitionUsageDescription: "لفهم سؤالك المنطوق على الجهاز. To understand your spoken question on the device."
+        NSPhotoLibraryAddUsageDescription: "لحفظ صور الواقع المعزز. To save AR photos."
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.alqami.app
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ENABLE_PREVIEWS: YES

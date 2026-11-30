@@ -1,0 +1,214 @@
+import RealityKit
+import SwiftUI
+import UIKit
+
+/// The Lens room: recognise what's in front of you, or see the world through Reality mode.
+struct LensHubView: View {
+    @Environment(AppSettings.self) private var settings
+    @Environment(ScanLibrary.self) private var scans
+    @State private var showLens = false
+    @State private var showReality = false
+    @State private var showMemories = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: Theme.Spacing.l) {
+                    room(title: settings.t("عدسة المتحف", "Museum Lens"),
+                         text: settings.t("وجّه الكاميرا نحو قطعة أو مخطوطة أو معلم، وسيخبرك علقمي ما هو ويثبّت بطاقته عليه في المكان.",
+                                          "Point the camera at an object, a manuscript page or a monument: Alqami tells you what it is and pins its card on it."),
+                         systemImage: "viewfinder.circle", prominent: true) { showLens = true }
+
+                    room(title: settings.t("وضع الواقع", "Reality mode"),
+                         text: settings.t("يعيد رسم ما تراه الكاميرا بنموذج ذكاء اصطناعي على الجهاز، مستوحى من «Reality View» في سيارات تسلا: الأطلال كما كانت.",
+                                          "An on-device AI model redraws what the camera sees, inspired by Tesla's Reality View: ruins as they once were."),
+                         systemImage: "wand.and.rays", prominent: false) { showReality = true }
+
+                    room(title: settings.t("ذكريات: ادخل إلى صورة", "Memories: step into a photo"),
+                         text: settings.t("تتحول الصورة إلى مشهد ثلاثي الأبعاد خلف باب في غرفتك. امشِ عبره لتعود إلى اللحظة.",
+                                          "A photo becomes a 3D scene behind a doorway in your room. Walk through it to step back into the moment."),
+                         systemImage: "door.left.hand.open", prominent: false) { showMemories = true }
+
+                    if !scans.taughtObjects.isEmpty {
+                        Label(settings.t("العدسة تعرف \(scans.taughtObjects.count) قطعة علّمتها لها في الاستوديو",
+                                         "The Lens knows \(scans.taughtObjects.count) objects you taught it in the Studio"),
+                              systemImage: "checkmark.seal")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(Theme.Spacing.l)
+            }
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle(settings.t("العدسة", "Lens"))
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { LanguageMenu() } }
+            .fullScreenCover(isPresented: $showLens) { MuseumLensView() }
+            .fullScreenCover(isPresented: $showReality) { RealityModeView(focus: nil) }
+            .navigationDestination(isPresented: $showMemories) { MemoriesView() }
+        }
+    }
+
+    private func room(title: String, text: String, systemImage: String, prominent: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(alignment: .top, spacing: Theme.Spacing.l) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 34))
+                    .foregroundStyle(prominent ? Theme.ink : Theme.gold)
+                    .frame(width: 64, height: 64)
+                    .background(prominent ? AnyShapeStyle(Theme.gold) : AnyShapeStyle(.white.opacity(0.08)), in: .rect(cornerRadius: 18))
+                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                    Text(title).font(.title3.weight(.semibold))
+                    Text(text).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(Theme.Spacing.l)
+            .background(Theme.card, in: .rect(cornerRadius: Theme.cornerRadius))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct MuseumLensView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(AppSettings.self) private var settings
+    @Environment(ArtifactStore.self) private var artifacts
+    @Environment(MonumentStore.self) private var monuments
+    @State private var model: MuseumLensModel?
+
+    var body: some View {
+        ZStack {
+            if let model {
+                LensContainer(model: model)
+                    .ignoresSafeArea()
+                    .onTapGesture(coordinateSpace: .local) { point in model.tap(at: point) }
+                Reticle()
+            }
+        }
+        .overlay(alignment: .top) { header }
+        .overlay(alignment: .bottom) { footer }
+        .onAppear {
+            if model == nil {
+                model = MuseumLensModel(artifacts: artifacts, monuments: monuments, language: settings.language)
+            }
+        }
+        .onDisappear { model?.stop() }
+        .sheet(isPresented: Binding(get: { model?.opened != nil }, set: { if !$0 { model?.opened = nil } })) {
+            if let key = model?.opened { LensResultSheet(key: key) }
+        }
+        .statusBarHidden()
+    }
+
+    private var header: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(settings.t("عدسة المتحف", "Museum Lens")).font(.headline)
+                Text(statusText).font(.caption).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassPanel()
+            GlassIconButton(systemImage: "xmark", label: settings.t("إغلاق", "Close")) { dismiss() }
+        }
+        .padding(.horizontal, Theme.Spacing.l)
+    }
+
+    @ViewBuilder
+    private var footer: some View {
+        if let model {
+            VStack(spacing: Theme.Spacing.s) {
+                if let guess = model.guess {
+                    let info = model.describe(guess.key)
+                    Button {
+                        model.opened = guess.key
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(settings.t("يبدو أنه", "Looks like")).font(.caption).foregroundStyle(.secondary)
+                                Text(info.0).font(.headline)
+                                if let detail = info.1 { Text(detail).font(.caption).lineLimit(1) }
+                            }
+                            Spacer()
+                            Gauge(value: guess.confidence) { EmptyView() }
+                                .gaugeStyle(.accessoryCircularCapacity)
+                                .tint(Theme.gold)
+                                .scaleEffect(0.7)
+                                .accessibilityLabel(settings.t("الثقة", "Confidence"))
+                        }
+                        .glassPanel()
+                    }
+                    .buttonStyle(.plain)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                HStack {
+                    Text(settings.t("اضغط على بطاقة لفتحها.", "Tap a card to open it."))
+                        .font(.footnote)
+                    Spacer()
+                    if !model.shown.isEmpty {
+                        Button(settings.t("مسح", "Clear"), systemImage: "arrow.counterclockwise") { model.reset() }
+                            .buttonStyle(.glass)
+                    }
+                }
+                .glassPanel()
+            }
+            .padding(Theme.Spacing.l)
+            .animation(.smooth, value: model.guess)
+        }
+    }
+
+    private var statusText: String {
+        switch model?.status ?? .starting {
+        case .starting: settings.t("تشغيل الكاميرا…", "Starting the camera…")
+        case .indexing(let done, let total):
+            settings.t("تجهيز التعرّف على المجموعة \(done)/\(total) (مرة واحدة فقط)", "Learning the collection \(done)/\(total) (first time only)")
+        case .looking: settings.t("وجّه الكاميرا نحو قطعة أو صفحة أو معلم", "Point at an object, a page or a monument")
+        case .unsupported: settings.t("هذا الجهاز لا يدعم الواقع المعزز.", "This device doesn't support AR.")
+        case .cameraDenied: settings.t("اسمح لعلقمي باستخدام الكاميرا من الإعدادات.", "Allow Alqami to use the camera in Settings.")
+        }
+    }
+}
+
+/// A soft square in the middle of the picture: where recognition looks.
+private struct Reticle: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: 28)
+            .strokeBorder(Theme.gold.opacity(0.8), style: StrokeStyle(lineWidth: 2, dash: [14, 10]))
+            .frame(width: 230, height: 230)
+            .allowsHitTesting(false)
+    }
+}
+
+/// The record behind a Lens result.
+struct LensResultSheet: View {
+    let key: String
+    @Environment(ArtifactStore.self) private var artifacts
+    @Environment(MonumentStore.self) private var monuments
+
+    var body: some View {
+        NavigationStack {
+            if let parsed = LensKey.parse(key) {
+                if parsed.kind == "artifact", let artifact = artifacts.artifact(id: parsed.id) {
+                    ArtifactDetailView(artifact: artifact)
+                } else if parsed.kind == "monument", let monument = monuments.monuments.first(where: { $0.id == parsed.id }) {
+                    MonumentDetailView(monument: monument)
+                }
+            }
+        }
+    }
+}
+
+private struct LensContainer: UIViewRepresentable {
+    let model: MuseumLensModel
+
+    func makeUIView(context: Context) -> ARView {
+        let view = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
+        view.renderOptions.insert(.disableMotionBlur)
+        model.start(in: view)
+        return view
+    }
+
+    func updateUIView(_ uiView: ARView, context: Context) {}
+
+    static func dismantleUIView(_ uiView: ARView, coordinator: ()) {
+        uiView.session.pause()
+    }
+}

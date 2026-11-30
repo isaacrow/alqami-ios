@@ -1,0 +1,47 @@
+import AVFoundation
+import Observation
+
+/// Reads text aloud in Arabic or English with the best voice installed on the device.
+@Observable
+final class Narrator: NSObject, AVSpeechSynthesizerDelegate {
+    private(set) var isSpeaking = false
+    @ObservationIgnored private let synthesizer = AVSpeechSynthesizer()
+
+    override init() {
+        super.init()
+        synthesizer.delegate = self
+    }
+
+    func speak(_ text: String, language: AppLanguage) {
+        synthesizer.stopSpeaking(at: .immediate)
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = Self.bestVoice(for: language)
+        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * (language == .ar ? 0.92 : 1)
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        synthesizer.speak(utterance)
+        isSpeaking = true
+    }
+
+    func stop() {
+        synthesizer.stopSpeaking(at: .immediate)
+        isSpeaking = false
+    }
+
+    /// Premium, then enhanced, then any voice for the language.
+    private static func bestVoice(for language: AppLanguage) -> AVSpeechSynthesisVoice? {
+        let prefix = language == .ar ? "ar" : "en"
+        let voices = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix(prefix) }
+        return voices.first { $0.quality == .premium }
+            ?? voices.first { $0.quality == .enhanced }
+            ?? AVSpeechSynthesisVoice(language: language.speechCode)
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        Task { @MainActor in self.isSpeaking = false }
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        Task { @MainActor in self.isSpeaking = false }
+    }
+}

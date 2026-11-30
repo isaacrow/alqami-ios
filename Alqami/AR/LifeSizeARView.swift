@@ -1,0 +1,156 @@
+import RealityKit
+import SwiftUI
+
+/// Full-screen AR: a monument, statue or artifact standing in the room at its real size.
+struct LifeSizeARView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(AppSettings.self) private var settings
+    @Environment(LocationService.self) private var location
+    @State private var model: LifeSizeARModel
+    @State private var dragStartCorrection: Double?
+
+    init(item: Placeable) {
+        _model = State(initialValue: LifeSizeARModel(item: item))
+    }
+
+    var body: some View {
+        ZStack {
+            LifeSizeContainer(model: model)
+                .ignoresSafeArea()
+                .onTapGesture(coordinateSpace: .local) { point in model.place(at: point) }
+                .simultaneousGesture(alignGesture, including: model.isGeo ? .all : .subviews)
+            if model.flash {
+                Color.white.ignoresSafeArea().transition(.opacity)
+            }
+        }
+        .overlay(alignment: .top) { header }
+        .overlay(alignment: .bottom) { controls }
+        .animation(.smooth, value: model.status)
+        .animation(.easeOut(duration: 0.15), value: model.flash)
+        .onAppear { location.start() }
+        .onChange(of: location.location, initial: true) { _, newValue in
+            if let newValue { model.update(location: newValue) }
+        }
+        .onDisappear { model.stop() }
+        .statusBarHidden()
+    }
+
+    /// On site, dragging sideways turns the scene around the visitor to fix compass error.
+    private var alignGesture: some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                let start = dragStartCorrection ?? model.headingCorrection
+                dragStartCorrection = start
+                model.headingCorrection = start + Double(value.translation.width) * 0.08
+            }
+            .onEnded { _ in dragStartCorrection = nil }
+    }
+
+    private var header: some View {
+        HStack(alignment: .top, spacing: Theme.Spacing.m) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.item.title).font(.headline)
+                if let subtitle = model.item.subtitle {
+                    Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+                }
+                if let note = model.item.note {
+                    Text(note).font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassPanel()
+            GlassIconButton(systemImage: "xmark", label: settings.t("إغلاق", "Close")) { dismiss() }
+        }
+        .padding(.horizontal, Theme.Spacing.l)
+    }
+
+    @ViewBuilder
+    private var controls: some View {
+        VStack(spacing: Theme.Spacing.m) {
+            Text(message)
+                .font(.subheadline)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .glassPanel()
+
+            if model.status == .placed || model.status == .onSite {
+                HStack(spacing: Theme.Spacing.s) {
+                    Image(systemName: "sun.max")
+                    Slider(value: $model.sunHour, in: 5...19)
+                    Text(sunLabel).font(.caption.monospacedDigit()).frame(width: 44)
+                }
+                .glassPanel()
+            }
+
+            HStack(spacing: Theme.Spacing.m) {
+                if model.status == .placed {
+                    Button(model.scale == .real ? settings.t("على الطاولة", "Tabletop") : settings.t("الحجم الحقيقي", "Real size"),
+                           systemImage: model.scale == .real ? "cube" : "arrow.up.left.and.arrow.down.right") {
+                        model.toggleScale()
+                    }
+                    .buttonStyle(.glass)
+                    Button(settings.t("إعادة", "Reset"), systemImage: "arrow.counterclockwise") { model.resetSize() }
+                        .buttonStyle(.glass)
+                } else if model.status == .aim {
+                    Button(settings.t("ضعه هنا", "Place here"), systemImage: "plus.viewfinder") { model.placeInCenter() }
+                        .buttonStyle(.glassProminent)
+                }
+                if !model.isGeo, model.canGoOnSite(from: location.location) {
+                    Button(settings.t("في موقعه الحقيقي", "At the real site"), systemImage: "location.north.line") {
+                        model.goOnSite()
+                    }
+                    .buttonStyle(.glass)
+                }
+                Spacer(minLength: 0)
+                GlassIconButton(systemImage: "camera", label: settings.t("التقاط صورة", "Take photo")) { model.takePhoto() }
+            }
+        }
+        .padding(Theme.Spacing.l)
+    }
+
+    private var sunLabel: String {
+        let hour = Int(model.sunHour)
+        let minute = Int((model.sunHour - Double(hour)) * 60)
+        return String(format: "%02d:%02d", hour, minute)
+    }
+
+    private var message: String {
+        switch model.status {
+        case .starting: return settings.t("تشغيل الكاميرا…", "Starting the camera…")
+        case .loading: return settings.t("تحميل النموذج ثلاثي الأبعاد…", "Loading the 3D model…")
+        case .aim: return settings.t("وجّه الكاميرا نحو الأرض واضغط لوضعه بحجمه الحقيقي.",
+                                     "Point at the floor and tap to stand it at its real size.")
+        case .placed:
+            if let meters = model.stepBackMeters {
+                return settings.t("بحجمه الحقيقي. ابتعد نحو \(meters) م لتراه كاملاً، أو تجوّل حوله.",
+                                  "Real size. Step back about \(meters) m to see it whole, or walk around it.")
+            }
+            return settings.t("بحجمه الحقيقي. تجوّل حوله، أو اسحب لتحريكه وأدره بإصبعين.",
+                              "Real size. Walk around it, drag to move, twist with two fingers to turn.")
+        case .onSite:
+            let distance = model.distanceToSite.map { Int($0) } ?? 0
+            return settings.t("في مكانه الحقيقي على بُعد \(distance) م. اسحب جانباً إن لم يطابق اتجاه البوصلة.",
+                              "Where it really stands, \(distance) m away. Drag sideways if the compass is off.")
+        case .failed(let reason): return reason
+        case .unsupported: return settings.t("هذا الجهاز لا يدعم الواقع المعزز.", "This device doesn't support AR.")
+        case .cameraDenied: return settings.t("اسمح لعلقمي باستخدام الكاميرا من الإعدادات.", "Allow Alqami to use the camera in Settings.")
+        }
+    }
+}
+
+private struct LifeSizeContainer: UIViewRepresentable {
+    let model: LifeSizeARModel
+
+    func makeUIView(context: Context) -> ARView {
+        let view = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
+        view.renderOptions.insert(.disableMotionBlur)
+        model.start(in: view)
+        return view
+    }
+
+    func updateUIView(_ uiView: ARView, context: Context) {}
+
+    static func dismantleUIView(_ uiView: ARView, coordinator: ()) {
+        uiView.session.pause()
+    }
+}
