@@ -17,7 +17,7 @@ final class Narrator: NSObject, AVSpeechSynthesizerDelegate {
     func speak(_ text: String, language: AppLanguage) {
         synthesizer.stopSpeaking(at: .immediate)
         let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = Self.bestVoice(for: language)
+        utterance.voice = VoiceLibrary.best(for: language)
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * (language == .ar ? 0.92 : 1)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         try? AVAudioSession.sharedInstance().setActive(true)

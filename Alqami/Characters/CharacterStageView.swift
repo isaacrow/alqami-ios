@@ -5,26 +5,37 @@ import RealityKit
 import SwiftUI
 import UIKit
 
-/// Talk with al-Jawahiri, al-Mutanabbi or al-Waili in your room: the photo-scanned bust stands life-size on a
-/// table, turns to look at you, listens, and answers aloud with its mouth moving to its own voice.
-/// Face tracking (front camera) lets it mirror your head and mouth; your pinching hand turns it.
+/// Talk with al-Jawahiri, al-Mutanabbi or al-Waili in your room, as in Alqami 8: the scanned bust hovers in the air
+/// about 1.3 m away over a soft glow, turns to look at you, and answers aloud with his mouth moving to his voice.
+///
+/// - Voice: Gemini Live when it's set up in the Guide's settings (a live conversation; you can interrupt him), else
+///   on-device speech recognition, Apple Intelligence and the best installed voice.
+/// - Move him with one finger, spin him with two (or pinch in the air and move your hand), pinch to resize; tap to
+///   bring him back in front of you. Mirror mode copies your head and mouth (front-camera face tracking).
 struct CharacterStageView: View {
     let persona: Persona
     @Environment(\.dismiss) private var dismiss
     @Environment(AppSettings.self) private var settings
     @Environment(ArtifactStore.self) private var artifacts
     @Environment(MonumentStore.self) private var monuments
+    @Environment(GeminiSettings.self) private var gemini
     @State private var model: CharacterStageModel?
     @State private var listener = SpeechListener()
     @State private var typing = false
     @State private var draft = ""
+    @State private var dragLast: CGSize = .zero
+    @State private var zoomLast: CGFloat = 1
+    @State private var twistLast: Angle = .zero
 
     var body: some View {
         ZStack {
             if let model {
                 StageContainer(model: model)
                     .ignoresSafeArea()
-                    .onTapGesture(coordinateSpace: .local) { point in model.place(at: point) }
+                    .onTapGesture { model.summon() }
+                    .gesture(moveGesture(model))
+                    .simultaneousGesture(zoomGesture(model))
+                    .simultaneousGesture(twistGesture(model))
                 HandIndicator(hand: model.hands.hand)
             }
         }
@@ -34,7 +45,7 @@ struct CharacterStageView: View {
         .onAppear {
             if model == nil {
                 let chat = GuideChat(persona: persona, topic: .none, artifacts: artifacts, monuments: monuments, language: settings.language)
-                model = CharacterStageModel(persona: persona, chat: chat, language: settings.language)
+                model = CharacterStageModel(persona: persona, chat: chat, language: settings.language, gemini: gemini)
             }
         }
         .onDisappear {
@@ -53,11 +64,48 @@ struct CharacterStageView: View {
         .statusBarHidden()
     }
 
+    // MARK: Gestures
+
+    private func moveGesture(_ model: CharacterStageModel) -> some Gesture {
+        DragGesture(minimumDistance: 8)
+            .onChanged { value in
+                let delta = CGSize(width: value.translation.width - dragLast.width, height: value.translation.height - dragLast.height)
+                dragLast = value.translation
+                model.move(by: delta)
+            }
+            .onEnded { _ in dragLast = .zero }
+    }
+
+    private func zoomGesture(_ model: CharacterStageModel) -> some Gesture {
+        MagnifyGesture()
+            .onChanged { value in
+                model.resize(by: Float(value.magnification / zoomLast))
+                zoomLast = value.magnification
+            }
+            .onEnded { _ in zoomLast = 1 }
+    }
+
+    private func twistGesture(_ model: CharacterStageModel) -> some Gesture {
+        RotateGesture()
+            .onChanged { value in
+                model.spin(by: Float((value.rotation - twistLast).radians))
+                twistLast = value.rotation
+            }
+            .onEnded { _ in twistLast = .zero }
+    }
+
+    // MARK: Panels
+
     private var header: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(persona.name(settings.language)).font(.headline)
                 Text(persona.about(settings.language)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                if let model {
+                    Label(model.usesGemini ? "Gemini Live" : settings.t("على الجهاز", "On device"),
+                          systemImage: model.usesGemini ? "waveform.circle" : "iphone")
+                        .font(.caption2).foregroundStyle(Theme.gold)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .glassPanel()
@@ -77,7 +125,7 @@ struct CharacterStageView: View {
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: .infinity)
                     }
-                    .frame(maxHeight: 120)
+                    .frame(maxHeight: 130)
                     .fixedSize(horizontal: false, vertical: true)
                     .glassPanel()
                 }
@@ -88,23 +136,38 @@ struct CharacterStageView: View {
                     } else {
                         Color.clear.frame(width: Theme.controlSize, height: Theme.controlSize)
                     }
-                    Button {
-                        if listener.isListening {
-                            listener.finish()
-                        } else {
-                            model.stopSpeaking()
-                            listener.start(language: settings.language) { question in model.ask(question) }
+                    if model.usesGemini {
+                        // A live conversation: he's always listening; the button pauses and resumes him.
+                        Button {
+                            model.toggleLive()
+                        } label: {
+                            Image(systemName: model.liveActive ? "waveform" : "mic.slash.fill")
+                                .font(.title.weight(.semibold))
+                                .symbolEffect(.variableColor.iterative, isActive: model.liveActive)
+                                .frame(width: 76, height: 76)
                         }
-                    } label: {
-                        Image(systemName: listener.isListening ? "waveform" : "mic.fill")
-                            .font(.title.weight(.semibold))
-                            .symbolEffect(.variableColor.iterative, isActive: listener.isListening)
-                            .frame(width: 76, height: 76)
+                        .buttonStyle(.glassProminent)
+                        .clipShape(.circle)
+                        .accessibilityLabel(model.liveActive ? settings.t("إيقاف المحادثة", "Pause the conversation") : settings.t("تحدّث", "Talk"))
+                    } else {
+                        Button {
+                            if listener.isListening {
+                                listener.finish()
+                            } else {
+                                model.stopSpeaking()
+                                listener.start(language: settings.language) { question in model.ask(question) }
+                            }
+                        } label: {
+                            Image(systemName: listener.isListening ? "waveform" : "mic.fill")
+                                .font(.title.weight(.semibold))
+                                .symbolEffect(.variableColor.iterative, isActive: listener.isListening)
+                                .frame(width: 76, height: 76)
+                        }
+                        .buttonStyle(.glassProminent)
+                        .clipShape(.circle)
+                        .disabled(model.status != .ready)
+                        .accessibilityLabel(settings.t("تحدّث", "Speak"))
                     }
-                    .buttonStyle(.glassProminent)
-                    .clipShape(.circle)
-                    .disabled(model.status != .ready)
-                    .accessibilityLabel(settings.t("تحدّث", "Speak"))
                     GlassIconButton(systemImage: "keyboard", label: settings.t("اكتب", "Type")) { typing = true }
                         .disabled(model.status != .ready)
                 }
@@ -118,22 +181,27 @@ struct CharacterStageView: View {
         if let problem = listener.problem { return problem }
         switch model.status {
         case .loading: return settings.t("تحضير الشخصية…", "Preparing the character…")
-        case .aim: return settings.t("وجّه الكاميرا نحو طاولة أو الأرض واضغط ليظهر.", "Point at a table or the floor and tap to bring him in.")
         case .failed(let reason): return reason
-        case .ready: return model.thinking ? settings.t("يفكّر…", "Thinking…") : model.subtitle
+        case .ready:
+            if model.thinking { return settings.t("يفكّر…", "Thinking…") }
+            if !model.visitorWords.isEmpty, model.subtitle.isEmpty { return "« \(model.visitorWords) »" }
+            return model.subtitle
         }
     }
 }
 
 @Observable
 final class CharacterStageModel {
-    enum Status: Equatable { case loading, aim, ready, failed(String) }
+    enum Status: Equatable { case loading, ready, failed(String) }
 
     let persona: Persona
     private(set) var status: Status = .loading
     private(set) var subtitle = ""
+    private(set) var visitorWords = ""
     private(set) var thinking = false
     private(set) var cameraStuck = false
+    private(set) var liveActive = false
+    let usesGemini: Bool
     let supportsFace = ARWorldTrackingConfiguration.supportsUserFaceTracking
     /// Copy the visitor's head and mouth (front-camera face tracking) instead of speaking.
     var mirror = false
@@ -141,22 +209,30 @@ final class CharacterStageModel {
 
     @ObservationIgnored private let chat: GuideChat
     @ObservationIgnored private let language: AppLanguage
+    @ObservationIgnored private let gemini: GeminiSettings
     @ObservationIgnored private let voice = CharacterVoice()
+    @ObservationIgnored private var live: GeminiLive?
     @ObservationIgnored private let delegate = StageSessionDelegate()
     @ObservationIgnored private weak var view: ARView?
     @ObservationIgnored private var config: ARWorldTrackingConfiguration?
     @ObservationIgnored private var bust: CharacterBust?
-    @ObservationIgnored private var anchor: AnchorEntity?
+    /// Hovers in the air: the anchor sits where he floats; the glow below him.
+    @ObservationIgnored private let anchor = AnchorEntity(world: .zero)
+    @ObservationIgnored private let floater = Entity()
     @ObservationIgnored private var frameUpdates: (any Cancellable)?
     @ObservationIgnored private var jaw: Float = 0
-    @ObservationIgnored private var turn: Float = 0
+    @ObservationIgnored private var spinOffset: Float = 0
+    @ObservationIgnored private var size: Float = 1
     @ObservationIgnored private var face: FaceReading?
     @ObservationIgnored private var clock: Float = 0
+    @ObservationIgnored private var greeted = false
 
-    init(persona: Persona, chat: GuideChat, language: AppLanguage) {
+    init(persona: Persona, chat: GuideChat, language: AppLanguage, gemini: GeminiSettings) {
         self.persona = persona
         self.chat = chat
         self.language = language
+        self.gemini = gemini
+        usesGemini = gemini.isConfigured
     }
 
     func start(in view: ARView) {
@@ -169,22 +245,21 @@ final class CharacterStageModel {
         view.session.run(config)
         ARCameraWatchdog.watch(view.session, configuration: config, view: view) { [weak self] in self?.cameraStuck = true }
 
-        let coaching = ARCoachingOverlayView()
-        coaching.session = view.session
-        coaching.goal = .horizontalPlane
-        coaching.activatesAutomatically = true
-        coaching.frame = view.bounds
-        coaching.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        view.addSubview(coaching)
-
         let light = AnchorEntity(world: .zero)
         light.addChild(RealityToolkit.makeSun(hour: 11))
         view.scene.addAnchor(light)
+        anchor.addChild(floater)
+        floater.addChild(Self.glow())
+        view.scene.addAnchor(anchor)
 
         delegate.onFace = { [weak self] reading in self?.face = reading }
         delegate.onHand = { [weak self] reading in self?.hands.handle(reading) }
         delegate.attach(to: view.session)
-        hands.onDrag = { [weak self] delta in self?.turn += Float(delta.dx) * 4 }
+        hands.onDrag = { [weak self] delta in
+            self?.spin(by: Float(delta.dx) * 5)
+            self?.move(by: CGSize(width: 0, height: delta.dy * 500))
+        }
+        hands.onTap = { [weak self] in self?.summon() }
 
         frameUpdates = view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] event in
             self?.animate(Float(event.deltaTime))
@@ -194,6 +269,7 @@ final class CharacterStageModel {
 
     func stop() {
         voice.stop()
+        live?.stop()
         frameUpdates?.cancel()
         view?.session.pause()
     }
@@ -213,34 +289,107 @@ final class CharacterStageModel {
             return
         }
         do {
-            bust = try CharacterBust(rig: rig, data: data)
-            status = .aim
+            let bust = try CharacterBust(rig: rig, data: data)
+            floater.addChild(bust.entity)
+            // The bust's base sits a little above the glow.
+            bust.entity.position = [0, 0.04, 0]
+            self.bust = bust
+            status = .ready
+            Task {
+                try? await Task.sleep(for: .milliseconds(600)) // let tracking settle before placing him
+                summon()
+                greet()
+            }
         } catch {
             status = .failed(error.localizedDescription)
         }
     }
 
-    /// Stands the bust where the visitor tapped, turned to face them, and greets them.
-    func place(at point: CGPoint) {
-        guard let view, let bust, status == .aim || status == .ready,
-              let hit = view.raycast(from: point, allowing: .estimatedPlane, alignment: .horizontal).first else { return }
-        anchor?.removeFromParent()
-        let anchor = AnchorEntity(world: hit.worldTransform)
-        anchor.addChild(bust.entity)
-        view.scene.addAnchor(anchor)
-        self.anchor = anchor
-        turn = 0
-        let firstTime = status == .aim
-        status = .ready
-        if firstTime {
+    // MARK: Placing and handling
+
+    /// Brings him to hover about 1.3 m in front of the visitor, his face at their eye level.
+    func summon() {
+        guard let view, bust != nil else { return }
+        let camera = view.cameraTransform
+        var forward = camera.rotation.act([0, 0, -1])
+        forward.y = 0
+        forward = simd_length(forward) > 0.01 ? simd_normalize(forward) : [0, 0, -1]
+        let height = (bust?.height ?? 0.5)
+        let target = camera.translation + forward * 1.3 + [0, -height * 0.75, 0]
+        anchor.move(to: Transform(translation: target), relativeTo: nil, duration: 0.5, timingFunction: .easeInOut)
+        spinOffset = 0
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+    }
+
+    /// One-finger drag: sideways and up/down in front of the visitor.
+    func move(by screen: CGSize) {
+        guard let view else { return }
+        let rotation = view.cameraTransform.rotation
+        let right = rotation.act([1, 0, 0])
+        let delta = right * Float(screen.width) * 0.003 + SIMD3<Float>(0, -Float(screen.height) * 0.003, 0)
+        anchor.position += delta
+    }
+
+    func spin(by radians: Float) { spinOffset += radians }
+
+    func resize(by factor: Float) {
+        size = min(max(size * factor, 0.3), 3)
+        floater.scale = SIMD3(repeating: size)
+    }
+
+    // MARK: Talking
+
+    private func greet() {
+        guard !greeted else { return }
+        greeted = true
+        if usesGemini {
+            startLive()
+        } else {
             let greeting = chat.unavailable.map { "\(persona.about(language)). \($0)" } ?? chat.lines.first?.text ?? ""
             say(greeting)
+        }
+    }
+
+    private func startLive() {
+        guard let rig = CharacterRig.rig(for: persona) else { return }
+        let ar = language == .ar
+        let greeting = ar ? "[الزائر وصل للتو. حيّه بجملة قصيرة وعرّف بنفسك.]" : "[A visitor has just arrived. Greet them in one short sentence and introduce yourself.]"
+        let callbacks = GeminiLive.Callbacks(
+            onState: { [weak self] state in self?.liveActive = state == "listening" },
+            onVisitorWords: { [weak self] words in
+                self?.visitorWords = words
+                self?.subtitle = ""
+            },
+            onHisWords: { [weak self] words, _ in self?.subtitle = words },
+            onError: { [weak self] message in
+                self?.liveActive = false
+                self?.subtitle = (self?.language == .ar ? "تعذّر الاتصال بـ Gemini: " : "Couldn't reach Gemini: ") + message
+            })
+        let live = GeminiLive(voice: rig.geminiVoice, instruction: persona.instructions, greeting: greeting, callbacks: callbacks)
+        self.live = live
+        let keeper = gemini.keeperURL
+        let key = Keychain.read("gemini.key")
+        Task { await live.start(keeper: keeper, key: key) }
+    }
+
+    func toggleLive() {
+        if liveActive {
+            live?.stop()
+            live = nil
+            liveActive = false
+        } else {
+            startLive()
         }
     }
 
     func ask(_ question: String) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty, status == .ready else { return }
+        visitorWords = question
+        if let live {
+            live.sendText(question)
+            return
+        }
         guard chat.unavailable == nil else {
             say(chat.unavailable ?? "")
             return
@@ -265,24 +414,22 @@ final class CharacterStageModel {
     // MARK: Every frame
 
     private func animate(_ delta: Float) {
-        guard let bust, let view, let anchor else { return }
+        guard let bust, let view else { return }
         clock += delta
 
-        // The mouth: the voice's loudness, or the visitor's own jaw in mirror mode.
-        let target: Float
-        if mirror, let face {
-            target = face.jawOpen * 1.2
-        } else {
-            target = voice.isSpeaking ? min(1, voice.level * 1.6) : 0
-        }
-        // Opens quickly, closes a little slower, like a real jaw.
+        // The mouth: his voice's loudness (Gemini or on-device), or the visitor's own jaw in mirror mode.
+        let level = live?.level ?? (voice.isSpeaking ? voice.level : 0)
+        let target: Float = mirror ? (face?.jawOpen ?? 0) * 1.2 : min(1, level * 1.6)
         jaw += (target - jaw) * min(1, delta * (target > jaw ? 28 : 14))
         bust.setJaw(jaw)
 
-        // The head: turned towards the visitor (plus their pinch), breathing gently; in mirror mode it copies them.
+        // Hovering: a slow rise and fall.
+        floater.position.y = 0.025 * sin(clock * 1.1)
+
+        // Facing the visitor plus any spin they gave him; breathing; mirror mode copies their head.
         let camera = view.cameraTransform.translation
         let here = anchor.position(relativeTo: nil)
-        var yaw = atan2(camera.x - here.x, camera.z - here.z) + turn
+        var yaw = atan2(camera.x - here.x, camera.z - here.z) + spinOffset
         var pitch: Float = 0.02 * sin(clock * 0.9)
         var roll: Float = 0.015 * sin(clock * 0.6)
         if mirror, let face {
@@ -294,6 +441,17 @@ final class CharacterStageModel {
         }
         let target3 = simd_quatf(angle: yaw, axis: [0, 1, 0]) * simd_quatf(angle: pitch, axis: [1, 0, 0]) * simd_quatf(angle: roll, axis: [0, 0, 1])
         bust.entity.orientation = simd_slerp(bust.entity.orientation, target3, min(1, delta * 4))
+    }
+
+    /// The soft glow he hovers above (as in Alqami 8).
+    private static func glow() -> Entity {
+        let glow = Entity()
+        for (radius, alpha) in [(Float(0.16), 0.35), (0.24, 0.18), (0.34, 0.08)] {
+            let disc = ModelEntity(mesh: .generatePlane(width: radius * 2, depth: radius * 2, cornerRadius: radius),
+                                   materials: [UnlitMaterial(color: UIColor(red: 1, green: 0.8, blue: 0.45, alpha: CGFloat(alpha)))])
+            glow.addChild(disc)
+        }
+        return glow
     }
 }
 

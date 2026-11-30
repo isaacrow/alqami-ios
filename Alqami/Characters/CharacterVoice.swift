@@ -25,7 +25,7 @@ nonisolated final class CharacterVoice: @unchecked Sendable {
     func speak(_ text: String, language: AppLanguage, male: Bool = true) {
         stop()
         let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = Self.voice(for: language, male: male)
+        utterance.voice = VoiceLibrary.chosenIdentifier(language) == nil ? VoiceLibrary.best(for: language, male: male) : VoiceLibrary.best(for: language)
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * (language == .ar ? 0.9 : 0.97)
         utterance.pitchMultiplier = male ? 0.9 : 1
         try? AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])

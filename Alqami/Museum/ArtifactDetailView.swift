@@ -8,6 +8,9 @@ struct ArtifactDetailView: View {
     @State private var showAR = false
     @State private var askGuide = false
     @State private var speech = Narrator()
+    /// Apple Intelligence writes a short spoken introduction from the record; else the record is read.
+    @State private var narration: TourNarration?
+    @State private var preparing = false
 
     var body: some View {
         ScrollView {
@@ -100,19 +103,29 @@ struct ArtifactDetailView: View {
                     if speech.isSpeaking {
                         speech.stop()
                     } else {
-                        speech.speak("\(artifact.title.text(settings.language)). \(artifact.description.text(settings.language))",
-                                     language: settings.language)
+                        listen()
                     }
                 } label: {
-                    Label(speech.isSpeaking ? settings.t("إيقاف", "Stop") : settings.t("استمع", "Listen"),
+                    Label(preparing ? settings.t("يحضّر…", "Preparing…") : speech.isSpeaking ? settings.t("إيقاف", "Stop") : settings.t("استمع", "Listen"),
                           systemImage: speech.isSpeaking ? "stop.fill" : "speaker.wave.2").frame(maxWidth: .infinity)
                 }
+                .disabled(preparing)
             }
             .buttonStyle(.glass)
             .controlSize(.large)
         }
         .lineLimit(1)
         .minimumScaleFactor(0.8)
+    }
+
+    private func listen() {
+        if narration == nil { narration = TourNarration(language: settings.language) }
+        preparing = true
+        Task {
+            let text = await narration?.text(for: .artifact(artifact)) ?? artifact.description.text(settings.language)
+            preparing = false
+            speech.speak("\(artifact.title.text(settings.language)). \(text)", language: settings.language)
+        }
     }
 
     private var record: some View {

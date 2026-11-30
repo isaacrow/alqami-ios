@@ -12,6 +12,7 @@ struct AlqamiApp: App {
     @State private var monuments = MonumentStore()
     @State private var location = LocationService()
     @State private var scans = ScanLibrary()
+    @State private var gemini = GeminiSettings()
 
     var body: some Scene {
         WindowGroup {
@@ -21,6 +22,7 @@ struct AlqamiApp: App {
                 .environment(monuments)
                 .environment(location)
                 .environment(scans)
+                .environment(gemini)
                 .environment(\.layoutDirection, settings.language.layoutDirection)
                 .environment(\.locale, settings.language.locale)
                 .preferredColorScheme(.dark)

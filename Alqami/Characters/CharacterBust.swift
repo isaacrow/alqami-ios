@@ -14,6 +14,8 @@ struct CharacterRig {
     let jawHinge: SIMD3<Float>
     /// Distance between the eyes in model units, to show the bust life-size (real eyes are about 6.3 cm apart).
     let eyeSpan: Float
+    /// His Gemini Live voice (Alqami 8's choice for each).
+    let geminiVoice: String
 
     static let jawAngle: Float = 0.12
 
@@ -21,9 +23,9 @@ struct CharacterRig {
 
     static func rig(for persona: Persona) -> CharacterRig? {
         switch persona {
-        case .jawahiri: CharacterRig(file: "jawahiri-mouth", jawHinge: [0.02, 0.21, 0.03], eyeSpan: 0.285)
-        case .mutanabbi: CharacterRig(file: "mutanabbi-mouth", jawHinge: [0.032, 0.25, 0.03], eyeSpan: 0.227)
-        case .waili: CharacterRig(file: "waili-mouth", jawHinge: [0.033, 0.09, 0.1], eyeSpan: 0.274)
+        case .jawahiri: CharacterRig(file: "jawahiri-mouth", jawHinge: [0.02, 0.21, 0.03], eyeSpan: 0.285, geminiVoice: "Algenib")
+        case .mutanabbi: CharacterRig(file: "mutanabbi-mouth", jawHinge: [0.032, 0.25, 0.03], eyeSpan: 0.227, geminiVoice: "Orus")
+        case .waili: CharacterRig(file: "waili-mouth", jawHinge: [0.033, 0.09, 0.1], eyeSpan: 0.274, geminiVoice: "Gacrux")
         case .alqami: nil
         }
     }

@@ -65,6 +65,7 @@ enum GuideTopic {
 struct GuideView: View {
     @Environment(AppSettings.self) private var settings
     @State private var stage: Persona?
+    @State private var showSettings = false
 
     var body: some View {
         NavigationStack {
@@ -115,10 +116,16 @@ struct GuideView: View {
                 }
             }
             .fullScreenCover(item: $stage) { CharacterStageView(persona: $0) }
+            .sheet(isPresented: $showSettings) { NavigationStack { VoiceSettingsView() } }
             .scrollContentBackground(.hidden)
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle(settings.t("المرشد", "Guide"))
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { LanguageMenu() } }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(settings.t("الأصوات", "Voices"), systemImage: "waveform.badge.mic") { showSettings = true }
+                }
+                ToolbarItem(placement: .topBarTrailing) { LanguageMenu() }
+            }
         }
     }
 }

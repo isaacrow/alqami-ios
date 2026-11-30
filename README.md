@@ -1,51 +1,51 @@
 # علقمي · Alqami (iOS)
 
-An Iraqi heritage museum in AR, written entirely in Swift with SwiftUI, RealityKit and ARKit. No third-party
-packages. Inspired by Alqami 8 (the web app) and reusing Daldal's life-size monuments and geo-AR.
+An Iraqi heritage museum in AR, written entirely in Swift with SwiftUI, RealityKit and ARKit, with no third-party
+packages. It brings Alqami 8 (the web app) to the iPhone natively and reuses Daldal's life-size monuments and
+geo-AR.
 
-## Rooms
+## What's in it
 
 | Tab | What it does | Apple tech |
 |---|---|---|
-| **Museum** | 227 artifacts from Alqami 8 (Al-Kafeel Museum, Ancient Near East, manuscripts, Islamic art). Search in Arabic or English, categories, favourites, the museum's own record, read aloud. 3D turntable, and **real size in AR**: the size is read from the record, e.g. "الارتفاع 53 سم". | RealityKit, AVSpeechSynthesizer |
-| **Iraq** | 48 monuments and statues on a satellite map, each with a true-size model (Daldal's landmark models: real height and footprint). Stand them in front of you at 1:1 or tabletop scale, with real sun shadows by hour. **At the real site**, the monument is placed where it really stands, by GPS and compass. | MapKit, ARKit `.gravityAndHeading`, LiDAR occlusion, people occlusion, grounding shadows, directional-light shadows |
-| **Lens** | **Museum Lens**: point at an object and Alqami says what it is, with a 3D card anchored on it. Objects taught in the Studio are found from any side; manuscript pages are tracked with Alqami 8's pins; everything else is matched by visual similarity. **Reality mode**: an on-device AI redraws the camera feed (after Tesla's Reality View). **Memories**: walk into a photo through a portal. | ARKit object detection and image tracking, Vision feature prints, Core ML on the Neural Engine, RealityKit portals and particles |
-| **Studio** | **Scan any real object into 3D** on the iPhone (Object Capture, LiDAR devices), in real measurements, then see it in AR or share the USDZ. **Teach the Lens** a museum object (ARKit reference objects). Offline model storage. | ObjectCaptureSession, PhotogrammetrySession, ARObjectScanningConfiguration |
-| **Guide** | Ask about anything in the collection, on device: the Alqami guide, or AI recreations of al-Jawahiri, al-Mutanabbi and al-Waili (from Alqami 8). Answers come from the records through a search tool. | Foundation Models (Apple Intelligence) with tool calling |
+| **Museum** | 227 artifacts from Alqami 8 (Al-Kafeel Museum, Ancient Near East, manuscripts, Islamic art): Arabic/English search, categories, favourites, the museum's record, read aloud; a studio-lit 3D turntable and **real size in AR** (the size comes from the record, e.g. "الارتفاع 53 سم"). **Tours**: six narrated tours that move on by themselves. **Library**: Moon's published book records. | RealityKit (image-based light), AVSpeech, Foundation Models |
+| **Iraq** | 48 monuments and statues on a satellite map, each a true-size model: stand them in front of you 1:1 or on a table, with sun shadows by the hour; **at the real site** they stand where they really are (GPS + compass). Pinch with your hand to turn and resize. | MapKit, ARKit `.gravityAndHeading`, LiDAR occlusion, shadows, Vision hand pose |
+| **Lens** | **Museum Lens**: point at an object and its full record appears on it. It uses Alqami 8's own DINOv2 index on the Neural Engine (183 Al-Kafeel objects from 7 angles each), ARKit object detection for objects a curator taught it, and page tracking with labelled pins for manuscripts. **QR labels** show the record with the 3D model standing on the code; **book barcodes** open Moon. **Reality mode**: an on-device AI redraws the camera feed (after Tesla's Reality View). **Memories**: walk into a photo through a doorway, using your hands. **Shared AR**: everyone nearby sees the same objects. | ARKit, Core ML, Vision, RealityKit portals and particles, MultipeerConnectivity |
+| **Studio** | **Object Capture**: scan any real object into a real-size 3D model on the iPhone. **Scan 3D & Mesh**: a live LiDAR mesh of a room, wall or statue, saved as USDZ or shared as OBJ. **Teach the Lens** a museum object. Offline storage. | ObjectCaptureSession, PhotogrammetrySession, scene reconstruction, ModelIO |
+| **Guide** | **Talking characters**: al-Jawahiri, al-Mutanabbi and al-Waili (Alqami 8's scanned busts) stand life-size in your room, listen to you and answer aloud, their mouths moving with their own voices. **Mirror mode** copies your head and mouth with face tracking. Text chat with them and with the museum guide, grounded in the records. | LowLevelMesh, AVAudioEngine, Speech, ARKit face tracking, Foundation Models |
 
-Arabic first (right to left), English too.
+**Without the app:** every object and monument has a page that opens in Apple's **AR Quick Look** at real size,
+with its record in the banner, plus printable QR labels (`ar-site` workflow). There is also an **App Clip**
+(`AlqamiClip/`) for when the app is on the App Store.
+
+Arabic first (right to left), English too. Everything runs on the device; nothing is collected
+(`PrivacyInfo.xcprivacy`).
 
 ## Build
 
-On a Mac with Xcode 26:
+Every push to `main` builds an unsigned `.ipa` on GitHub's Macs (`.github/workflows/ios.yml`) and publishes it as the
+latest release. Install it with Sideloadly or AltStore. On a Mac with Xcode 26:
 
 ```sh
-brew install xcodegen
-xcodegen generate
-open Alqami.xcodeproj
+brew install xcodegen && xcodegen generate && open Alqami.xcodeproj
 ```
 
-Set your team in `project.yml` (`DEVELOPMENT_TEAM`) and run on an iPhone. AR, the Lens and Object Capture need a real
-device, not the Simulator. LiDAR iPhones (Pro models) add occlusion, scene depth and Object Capture.
+Set `DEVELOPMENT_TEAM` in `project.yml`. AR needs a real iPhone; LiDAR models (Pro) add occlusion, Scan 3D & Mesh
+and Object Capture; the TrueDepth camera adds Mirror mode.
 
-Without a Mac: push to GitHub and `.github/workflows/ios.yml` builds an unsigned `.ipa` on GitHub's Macs (the same
-setup as Daldal). Install it with Sideloadly or AltStore.
+## Workflows
 
-## Data and models
+| Workflow | What it does |
+|---|---|
+| **iOS** (every push) | Builds the DINOv2 Core ML model (cached), bundles every 3D model into the app, builds the `.ipa`. |
+| **Artifact models** | Alqami 8's GLBs → compact USDZ (JPEG textures ≤ 1536 px, ≤ 80k triangles, Y-up) → release `models-2`. |
+| **Fix model orientation** | One-off: makes published models Y-up. |
+| **AR site** | The no-app AR Quick Look pages, real-size models and QR labels → GitHub Pages. |
+| **Reality model export** | A Reality-mode model trained with `scripts/reality/train.py` → Core ML. |
 
-- `Alqami/Resources/Data/artifacts.json` is exported from Alqami 8's `src/data/alqamiArtifacts.ts`. Photos load from
-  Alqami 8's GitHub Pages site.
-- `Alqami/Resources/Data/iraq-monuments.json` joins Daldal's `models.json` (release `landmarks-1` of
-  isaacrow/daldal-maps) with Daldal's heritage catalogue and Wikidata (CC0). Models download once and stay offline.
-- **Artifact models**: RealityKit can't open GLB, so run **Actions › Artifact models** once. It decompresses
-  Alqami 8's meshopt/Draco GLBs, converts them to USDZ with Blender, and publishes release `models-1` with
-  `artifact-models.json`. The app reads it from `AppConfig.artifactModels`; change that URL if this repository isn't
-  `isaacrow/alqami-ios`. To ship a model inside the app instead, drop `<artifact id>.usdz` into the app's resources.
-- A curator can ship taught objects in an Xcode AR resource group named `AR Objects`.
+## Docs
 
-## The AI models
-
-See [docs/REALITY_MODE.md](docs/REALITY_MODE.md) for Reality mode's Core ML contract, how it compares with Tesla's
-model, and how Memories uses Apple's SHARP Gaussian splats or photo depth.
+- [docs/REALITY_MODE.md](docs/REALITY_MODE.md): Reality mode's Core ML contract and training, compared with Tesla's model; Memories and SHARP Gaussian splats.
+- [docs/APP_STORE.md](docs/APP_STORE.md): publishing checklist, listing text in Arabic and English, App Clip.
 
 Designed and developed by Isaac Faleh Ali Almohammed (اسحاق فالح علي آل محمد).

@@ -1,118 +1,91 @@
-import Combine
-import Observation
 import RealityKit
 import SwiftUI
+import UIKit
 
-/// A 3D model on a turntable, rendered by RealityKit with studio lights. Drag to turn, pinch to zoom.
+/// A 3D model on a slowly turning stand, lit like a museum case. Drag to orbit, pinch to zoom.
+///
+/// Drawn with SwiftUI's RealityView and a virtual camera (as Daldal does), not a second ARView: an ARView kept alive
+/// under an AR screen can leave that screen's camera picture black.
 struct ModelViewer: View {
     /// Finds the model file on disk (downloading it if needed).
     let load: () async throws -> URL
     @Environment(AppSettings.self) private var settings
-    @State private var viewer = TurntableModel()
+    @State private var stage: Entity?
     @State private var failure: String?
-    @State private var loaded = false
-    @State private var dragStart: SIMD2<Float>?
-    @State private var zoomStart: Float?
 
     var body: some View {
         ZStack {
-            TurntableContainer(model: viewer)
-                .gesture(drag)
-                .simultaneousGesture(zoom)
-            if !loaded, failure == nil {
-                ProgressView(settings.t("جارٍ تحميل النموذج…", "Loading the model…"))
-                    .tint(Theme.gold)
-            }
-            if let failure {
+            LinearGradient(colors: [Color(red: 0.16, green: 0.13, blue: 0.09), Color(red: 0.05, green: 0.045, blue: 0.035)],
+                           startPoint: .top, endPoint: .bottom)
+            if let stage {
+                RealityView { content in
+                    content.camera = .virtual
+                    content.add(stage)
+                }
+                .realityViewCameraControls(.orbit)
+            } else if let failure {
                 ContentUnavailableView(settings.t("لا يتوفر النموذج", "Model unavailable"),
                                        systemImage: "cube.transparent", description: Text(failure))
+            } else {
+                ProgressView(settings.t("جارٍ تحميل النموذج…", "Loading the model…")).tint(Theme.gold)
             }
         }
         .task {
             do {
                 let url = try await load()
-                let entity = try await Entity(contentsOf: url)
-                viewer.show(entity)
-                loaded = true
+                let model = try await Entity(contentsOf: url)
+                stage = await ModelStage.make(for: model)
             } catch {
                 failure = error.localizedDescription
             }
         }
     }
-
-    private var drag: some Gesture {
-        DragGesture(minimumDistance: 2)
-            .onChanged { value in
-                let start = dragStart ?? viewer.angles
-                dragStart = start
-                viewer.userTouched()
-                viewer.angles = SIMD2(start.x + Float(value.translation.width) * 0.01,
-                                      min(max(start.y + Float(value.translation.height) * 0.006, -0.6), 0.9))
-            }
-            .onEnded { _ in dragStart = nil }
-    }
-
-    private var zoom: some Gesture {
-        MagnifyGesture()
-            .onChanged { value in
-                let start = zoomStart ?? viewer.zoom
-                zoomStart = start
-                viewer.zoom = min(max(start * Float(value.magnification), 0.5), 3)
-            }
-            .onEnded { _ in zoomStart = nil }
-    }
 }
 
-@Observable
-final class TurntableModel {
-    /// Yaw and pitch in radians.
-    var angles = SIMD2<Float>(0.5, 0.2) { didSet { apply() } }
-    var zoom: Float = 1 { didSet { apply() } }
+/// The model centred and sized for the orbit camera, with studio light and a reflection environment.
+enum ModelStage {
+    static func make(for model: Entity) async -> Entity {
+        let stage = Entity()
+        let bounds = model.visualBounds(relativeTo: nil)
+        // Big enough to fill the frame from the orbit camera's default distance (Daldal's measure).
+        let scale = 3.4 / max(bounds.extents.x, bounds.extents.y, bounds.extents.z, 0.001)
+        model.scale *= SIMD3(repeating: scale)
+        model.position = -bounds.center * scale
+        let turntable = Entity()
+        turntable.addChild(model)
+        if !UIAccessibility.isReduceMotionEnabled { turntable.components.set(SpinComponent()) }
+        stage.addChild(turntable)
 
-    @ObservationIgnored private let turntable = Entity()
-    @ObservationIgnored private let camera = PerspectiveCamera()
-    @ObservationIgnored private var spin: (any Cancellable)?
-    /// Turns by itself until touched, unless the visitor asked iOS to reduce motion.
-    @ObservationIgnored private var spinning = !UIAccessibility.isReduceMotionEnabled
-
-    func attach(to view: ARView) {
-        view.environment.background = .color(UIColor(red: 0.07, green: 0.06, blue: 0.045, alpha: 1))
-        view.renderOptions.insert(.disableMotionBlur)
-        // Image-based light: without an environment to reflect, metal (swords, vessels, gold) renders black.
-        Task { [weak view] in
-            if let studio = await Self.studioEnvironment(), let view {
-                view.environment.lighting.resource = studio
-                view.environment.lighting.intensityExponent = 1.2
-            }
-        }
-        let anchor = AnchorEntity(world: .zero)
-        anchor.addChild(turntable)
-        camera.camera.fieldOfViewInDegrees = 35
-        anchor.addChild(camera)
-
-        // Studio lighting: a warm key light with shadows, a cool fill, and a rim light from behind.
+        // Key, fill and rim lights.
         let key = DirectionalLight()
-        key.light.intensity = 4_000
+        key.light.intensity = 3_000
         key.light.color = UIColor(red: 1, green: 0.95, blue: 0.86, alpha: 1)
-        key.shadow = DirectionalLightComponent.Shadow(maximumDistance: 3, depthBias: 1)
-        key.look(at: .zero, from: [0.8, 1.6, 1.2], relativeTo: nil)
-        let fill = PointLight()
-        fill.light.intensity = 9_000
-        fill.light.color = UIColor(red: 0.8, green: 0.88, blue: 1, alpha: 1)
-        fill.position = [-1, 0.4, 0.8]
-        let rim = SpotLight()
-        rim.light.intensity = 30_000
-        rim.look(at: [0, 0.15, 0], from: [0, 0.9, -1.2], relativeTo: nil)
-        anchor.addChild(key)
-        anchor.addChild(fill)
-        anchor.addChild(rim)
-        view.scene.addAnchor(anchor)
-        apply()
+        key.look(at: .zero, from: [1.5, 2, 2], relativeTo: nil)
+        let fill = DirectionalLight()
+        fill.light.intensity = 1_200
+        fill.light.color = UIColor(red: 0.82, green: 0.88, blue: 1, alpha: 1)
+        fill.look(at: .zero, from: [-2, 1, -1], relativeTo: nil)
+        let rim = DirectionalLight()
+        rim.light.intensity = 1_500
+        rim.look(at: .zero, from: [0, 1.5, -2.5], relativeTo: nil)
+        stage.addChild(key)
+        stage.addChild(fill)
+        stage.addChild(rim)
 
-        spin = view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] event in
-            guard let self, self.spinning else { return }
-            self.angles.x += Float(event.deltaTime) * 0.25
+        // Image-based light, so metal (swords, vessels, gold) has something to reflect instead of rendering black.
+        if let environment = await studioEnvironment() {
+            stage.components.set(ImageBasedLightComponent(source: .single(environment), intensityExponent: 1.1))
+            applyLightReceiver(model, light: stage)
         }
+        SpinSystem.registerOnce()
+        return stage
+    }
+
+    private static func applyLightReceiver(_ entity: Entity, light: Entity) {
+        if entity.components.has(ModelComponent.self) {
+            entity.components.set(ImageBasedLightReceiverComponent(imageBasedLight: light))
+        }
+        for child in entity.children { applyLightReceiver(child, light: light) }
     }
 
     /// A soft photo-studio sky made on the fly: warm softboxes above, a bright horizon band, a darker floor.
@@ -124,8 +97,8 @@ final class TurntableModel {
             for x in 0..<width {
                 let u = Double(x) / Double(width)
                 var light = v < 0.5 ? 0.55 + 0.35 * (1 - v * 2) : 0.18 + 0.25 * (1 - (v - 0.5) * 2)
-                light += 0.6 * exp(-pow((v - 0.48) / 0.05, 2)) // horizon band
-                for center in [0.12, 0.45, 0.78] { // three softboxes
+                light += 0.6 * exp(-pow((v - 0.48) / 0.05, 2))
+                for center in [0.12, 0.45, 0.78] {
                     let du = min(abs(u - center), 1 - abs(u - center))
                     light += 1.4 * exp(-pow(du / 0.06, 2) - pow((v - 0.25) / 0.08, 2))
                 }
@@ -144,31 +117,29 @@ final class TurntableModel {
         else { return nil }
         return try? await EnvironmentResource(equirectangular: image)
     }
-
-    func show(_ entity: Entity) {
-        turntable.children.removeAll()
-        turntable.addChild(RealityToolkit.holder(for: entity, sizing: .fit(0.42)))
-        apply()
-    }
-
-    func userTouched() { spinning = false }
-
-    private func apply() {
-        turntable.orientation = simd_quatf(angle: angles.x, axis: [0, 1, 0])
-        let distance = 0.95 / zoom
-        let eye = SIMD3<Float>(0, 0.16 + sin(angles.y) * distance, cos(angles.y) * distance)
-        camera.look(at: [0, 0.16, 0], from: eye, relativeTo: nil)
-    }
 }
 
-private struct TurntableContainer: UIViewRepresentable {
-    let model: TurntableModel
+/// Slowly turns an entity around its vertical axis (from Daldal).
+struct SpinComponent: Component {
+    var radiansPerSecond: Float = 0.35
+}
 
-    func makeUIView(context: Context) -> ARView {
-        let view = ARView(frame: .zero, cameraMode: .nonAR, automaticallyConfigureSession: false)
-        model.attach(to: view)
-        return view
+struct SpinSystem: System {
+    static let query = EntityQuery(where: .has(SpinComponent.self))
+    nonisolated(unsafe) private static var registered = false
+
+    static func registerOnce() {
+        guard !registered else { return }
+        registerSystem()
+        registered = true
     }
 
-    func updateUIView(_ uiView: ARView, context: Context) {}
+    init(scene: RealityKit.Scene) {}
+
+    func update(context: SceneUpdateContext) {
+        for entity in context.entities(matching: Self.query, updatingSystemWhen: .rendering) {
+            guard let spin = entity.components[SpinComponent.self] else { continue }
+            entity.orientation *= simd_quatf(angle: spin.radiansPerSecond * Float(context.deltaTime), axis: [0, 1, 0])
+        }
+    }
 }
