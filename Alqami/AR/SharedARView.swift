@@ -132,7 +132,7 @@ final class SharedARModel {
     @ObservationIgnored private var config: ARWorldTrackingConfiguration?
     @ObservationIgnored private var placed: Set<UUID> = []
 
-    static let prefix = "alqami|"
+    nonisolated static let prefix = "alqami|"
 
     init(artifacts: ArtifactStore, monuments: MonumentStore, language: AppLanguage) {
         self.artifacts = artifacts

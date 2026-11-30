@@ -32,6 +32,20 @@ from Files with the chip button in Reality mode. Inputs are found **by name**:
 | contains `strength` | Double or MultiArray [1] | no | The Strength slider, 0…1. |
 | **output**: the first Image output | Image | yes | Scaled back to the camera's size. |
 
+### Training your own (included)
+
+`scripts/reality/train.py` trains a 9.4 M-parameter one-step model on pairs of photos (`data/now/x.jpg`, the site today,
+and `data/then/x.jpg`, the same view restored). Like Tesla's model, it also takes its previous output, simulated during
+training as a shifted, noisy copy, so video stays steady. An RTX 3070 trains 256 px comfortably:
+
+```
+python scripts/reality/train.py --data data --out runs/reality --size 256 --epochs 200
+```
+
+Then upload `runs/reality/generator.pt` to a GitHub release named `reality-weights` and run
+**Actions › Reality model export**: it publishes `AlqamiReality.mlpackage.zip` (6-bit palettised), which you install
+from the app's Reality mode (chip button).
+
 ### Getting a model that runs on a phone
 
 A 1B-parameter diffusion model at 36 fps isn't realistic on an iPhone today, so use a **one-step** image-to-image

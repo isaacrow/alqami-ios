@@ -125,6 +125,9 @@ struct ArtifactCard: View {
         .padding(Theme.Spacing.s)
         .background(Theme.card, in: .rect(cornerRadius: 20))
         .contentShape(.rect)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(artifact.title.text(settings.language)), \(artifact.period.text(settings.language))")
+        .accessibilityAddTraits(.isButton)
     }
 }
 

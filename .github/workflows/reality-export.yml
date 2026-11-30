@@ -1,0 +1,32 @@
+# Exports a Reality-mode generator trained with scripts/reality/train.py to Core ML (coremltools needs a Mac or
+# Linux). Upload runs/reality/generator.pt to a release named "reality-weights", then run this workflow; it
+# publishes AlqamiReality.mlpackage.zip on the same release. Install it from the app's Reality mode.
+name: Reality model export
+
+on:
+  workflow_dispatch:
+    inputs:
+      size:
+        description: Input size in pixels (as trained)
+        default: "256"
+
+permissions:
+  contents: write
+
+jobs:
+  export:
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q "torch==2.4.0" "coremltools==8.1" "numpy<2"
+      - run: gh release download reality-weights -R "$GITHUB_REPOSITORY" -p generator.pt
+      - run: python scripts/reality/export_coreml.py generator.pt AlqamiReality.mlpackage --size ${{ inputs.size }}
+      - run: |
+          ditto -c -k --keepParent AlqamiReality.mlpackage AlqamiReality.mlpackage.zip
+          gh release upload reality-weights -R "$GITHUB_REPOSITORY" AlqamiReality.mlpackage.zip --clobber

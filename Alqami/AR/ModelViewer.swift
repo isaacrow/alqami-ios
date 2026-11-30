@@ -72,7 +72,8 @@ final class TurntableModel {
     @ObservationIgnored private let turntable = Entity()
     @ObservationIgnored private let camera = PerspectiveCamera()
     @ObservationIgnored private var spin: (any Cancellable)?
-    @ObservationIgnored private var spinning = true
+    /// Turns by itself until touched, unless the visitor asked iOS to reduce motion.
+    @ObservationIgnored private var spinning = !UIAccessibility.isReduceMotionEnabled
 
     func attach(to view: ARView) {
         view.environment.background = .color(UIColor(red: 0.07, green: 0.06, blue: 0.045, alpha: 1))

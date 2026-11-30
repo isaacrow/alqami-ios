@@ -24,6 +24,8 @@ targets:
     platform: iOS
     sources:
       - path: Alqami
+    dependencies:
+      - target: AlqamiClip
     info:
       path: Alqami/Info.plist
       properties:
@@ -59,3 +61,40 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ENABLE_PREVIEWS: YES
+
+  # App Clip: a museum QR label opens the object's record and its model in AR without installing the app.
+  AlqamiClip:
+    type: application.on-demand-install-capable
+    platform: iOS
+    sources:
+      - path: AlqamiClip
+      - path: Alqami/App/AppSettings.swift
+      - path: Alqami/Data/Artifact.swift
+      - path: Alqami/Data/ArtifactStore.swift
+      - path: Alqami/Data/Monument.swift
+      - path: Alqami/Data/ModelCache.swift
+      - path: Alqami/Design/Theme.swift
+      - path: Alqami/Resources/Data/artifacts.json
+      - path: Alqami/Resources/Data/iraq-monuments.json
+      - path: Alqami/Resources/Assets.xcassets
+    info:
+      path: AlqamiClip/Info.plist
+      properties:
+        CFBundleDisplayName: علقمي
+        CFBundleShortVersionString: "1.0.0"
+        CFBundleVersion: "1"
+        CFBundleDevelopmentRegion: ar
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        NSAppClip:
+          NSAppClipRequestEphemeralUserNotification: false
+          NSAppClipRequestLocationConfirmation: false
+        NSCameraUsageDescription: "لعرض القطعة بالواقع المعزز. To show the object in AR."
+    entitlements:
+      path: AlqamiClip/AlqamiClip.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.alqami.app.Clip
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_ENTITLEMENTS: AlqamiClip/AlqamiClip.entitlements
