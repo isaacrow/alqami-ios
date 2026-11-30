@@ -1,6 +1,6 @@
 import AVFoundation
 import CoreImage
-import CoreML
+@preconcurrency import CoreML
 import Foundation
 import ImageIO
 import RealityKit
@@ -87,7 +87,7 @@ enum MemoryScene {
               let output = model.modelDescription.outputDescriptionsByName.first(where: { $0.value.type == .image })?.key,
               let value = try? MLFeatureValue(cgImage: image, constraint: constraint, options: nil),
               let provider = try? MLDictionaryFeatureProvider(dictionary: [input.key: value]),
-              let result = try? await model.prediction(from: provider),
+              let result = try? model.prediction(from: provider),
               let buffer = result.featureValue(for: output)?.imageBufferValue,
               var values = render(CIImage(cvPixelBuffer: buffer), context: context, width: width, height: height) else { return nil }
         // Normalise the relative disparity and spread it over 1.2–10 m.
