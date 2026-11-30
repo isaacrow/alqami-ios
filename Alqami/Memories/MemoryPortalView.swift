@@ -49,6 +49,7 @@ struct MemoryPortalView: View {
             .padding(Theme.Spacing.xl)
         }
         .onDisappear { model.stop() }
+        .overlay { if model.cameraStuck { CameraStuckBanner { model.retryCamera() } } }
         .statusBarHidden()
     }
 
@@ -69,6 +70,8 @@ final class MemoryPortalModel {
 
     private(set) var status: Status = .building
     private(set) var source: MemoryScene.Source?
+    private(set) var cameraStuck = false
+    @ObservationIgnored private var config: ARWorldTrackingConfiguration?
 
     @ObservationIgnored private weak var view: ARView?
     @ObservationIgnored private var scene: Entity?
@@ -85,11 +88,20 @@ final class MemoryPortalModel {
     func start(in view: ARView, memory: Memory) {
         self.view = view
         let config = RealityToolkit.worldTracking(for: view)
+        self.config = config
         view.session.run(config)
-        ARCameraWatchdog.watch(view.session, configuration: config)
+        ARCameraWatchdog.watch(view.session, configuration: config, view: view) { [weak self] in self?.cameraStuck = true }
         world.components.set(WorldComponent())
         update = view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] _ in self?.checkWalkThrough() }
         Task { await build(memory) }
+    }
+
+    /// "Try again" after the camera failed to start.
+    func retryCamera() {
+        guard let view, let config else { return }
+        cameraStuck = false
+        ARCameraWatchdog.restart(view.session, with: config)
+        ARCameraWatchdog.watch(view.session, configuration: config, view: view) { [weak self] in self?.cameraStuck = true }
     }
 
     func stop() {

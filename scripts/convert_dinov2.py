@@ -18,6 +18,14 @@ class ClsEmbedder(torch.nn.Module):
     def __init__(self):
         super().__init__()
         self.dino = AutoModel.from_pretrained("facebook/dinov2-small").eval()
+        # DINOv2 resizes its 37 x 37 position embeddings to the input with bicubic upsampling, which Core ML can't
+        # convert. The input is always 224 x 224 (16 x 16 patches), so resize once here and use the result as a constant.
+        embeddings = self.dino.embeddings
+        tokens = 1 + (224 // 14) ** 2
+        with torch.no_grad():
+            fixed = embeddings.interpolate_pos_encoding(torch.zeros(1, tokens, embeddings.cls_token.shape[-1]), 224, 224)
+        self.register_buffer("fixed_pos", fixed.clone())
+        embeddings.interpolate_pos_encoding = lambda _embeddings, _height, _width: self.fixed_pos
 
     def forward(self, image):
         x = (image / 255.0 - MEAN) / STD

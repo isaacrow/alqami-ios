@@ -77,6 +77,11 @@ final class TurntableModel {
     func attach(to view: ARView) {
         view.environment.background = .color(UIColor(red: 0.07, green: 0.06, blue: 0.045, alpha: 1))
         view.renderOptions.insert(.disableMotionBlur)
+        // Image-based light: without an environment to reflect, metal (swords, vessels, gold) renders black.
+        if let studio = Self.studioEnvironment() {
+            view.environment.lighting.resource = studio
+            view.environment.lighting.intensityExponent = 1.2
+        }
         let anchor = AnchorEntity(world: .zero)
         anchor.addChild(turntable)
         camera.camera.fieldOfViewInDegrees = 35
@@ -105,6 +110,36 @@ final class TurntableModel {
             guard let self, self.spinning else { return }
             self.angles.x += Float(event.deltaTime) * 0.25
         }
+    }
+
+    /// A soft photo-studio sky made on the fly: warm softboxes above, a bright horizon band, a darker floor.
+    private static func studioEnvironment() -> EnvironmentResource? {
+        let width = 512, height = 256
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        for y in 0..<height {
+            let v = Double(y) / Double(height - 1) // 0 at the zenith, 1 at the nadir
+            for x in 0..<width {
+                let u = Double(x) / Double(width)
+                var light = v < 0.5 ? 0.55 + 0.35 * (1 - v * 2) : 0.18 + 0.25 * (1 - (v - 0.5) * 2)
+                light += 0.6 * exp(-pow((v - 0.48) / 0.05, 2)) // horizon band
+                for center in [0.12, 0.45, 0.78] { // three softboxes
+                    let du = min(abs(u - center), 1 - abs(u - center))
+                    light += 1.4 * exp(-pow(du / 0.06, 2) - pow((v - 0.25) / 0.08, 2))
+                }
+                let i = (y * width + x) * 4
+                pixels[i] = UInt8(min(255, light * 255))
+                pixels[i + 1] = UInt8(min(255, light * 238))
+                pixels[i + 2] = UInt8(min(255, light * 215))
+                pixels[i + 3] = 255
+            }
+        }
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData),
+              let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                                  provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+        else { return nil }
+        return try? EnvironmentResource.generate(fromEquirectangular: image)
     }
 
     func show(_ entity: Entity) {

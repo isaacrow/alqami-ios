@@ -29,6 +29,7 @@ struct RealityModeView: View {
         }
         .overlay(alignment: .top) { header }
         .overlay(alignment: .bottom) { controls }
+        .overlay { if model.cameraStuck { CameraStuckBanner { model.retryCamera() } } }
         .onDisappear { model.stop() }
         .fileImporter(isPresented: $importing, allowedContentTypes: Self.modelTypes) { result in
             if case .success(let url) = result { model.install(url) }
@@ -94,6 +95,8 @@ final class RealityModeModel {
     private(set) var frame: CGImage?
     private(set) var stats = NeuralRealityEngine.Stats()
     private(set) var error: String?
+    private(set) var cameraStuck = false
+    @ObservationIgnored private var config: ARWorldTrackingConfiguration?
     var mix: Double = 0.85
     var strength: Double = 0.6 { didSet { engine.strength = strength } }
 
@@ -116,13 +119,22 @@ final class RealityModeModel {
         if ARWorldTrackingConfiguration.supportsFrameSemantics(.smoothedSceneDepth) {
             config.frameSemantics.insert(.smoothedSceneDepth)
         }
+        self.config = config
         view.session.run(config)
-        ARCameraWatchdog.watch(view.session, configuration: config)
+        ARCameraWatchdog.watch(view.session, configuration: config, view: view) { [weak self] in self?.cameraStuck = true }
         feeder.onFrame = { [weak self] frame in
             self?.frame = frame.image
             self?.stats = frame.stats
         }
         feeder.attach(to: view.session)
+    }
+
+    /// "Try again" after the camera failed to start.
+    func retryCamera() {
+        guard let view, let config else { return }
+        cameraStuck = false
+        ARCameraWatchdog.restart(view.session, with: config)
+        ARCameraWatchdog.watch(view.session, configuration: config, view: view) { [weak self] in self?.cameraStuck = true }
     }
 
     func stop() { view?.session.pause() }

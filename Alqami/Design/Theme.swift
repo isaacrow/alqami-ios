@@ -79,3 +79,31 @@ extension View {
             .glassEffect(.regular, in: .rect(cornerRadius: Theme.cornerRadius))
     }
 }
+
+/// Shown over an AR screen when the camera didn't start, instead of a black screen.
+struct CameraStuckBanner: View {
+    let retry: () -> Void
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        VStack(spacing: Theme.Spacing.m) {
+            Image(systemName: "camera.badge.ellipsis").font(.largeTitle).foregroundStyle(Theme.gold)
+            Text(settings.t("لم تبدأ الكاميرا", "The camera didn't start")).font(.headline)
+            Text(settings.t("أغلق التطبيقات الأخرى التي تستخدم الكاميرا ثم حاول مجدداً.",
+                            "Close other apps using the camera, then try again."))
+                .font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary)
+            HStack {
+                Button(settings.t("حاول مجدداً", "Try again"), systemImage: "arrow.clockwise", action: retry)
+                    .buttonStyle(.glassProminent)
+                Button(settings.t("الإعدادات", "Settings"), systemImage: "gear") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                }
+                .buttonStyle(.glass)
+            }
+        }
+        .padding(Theme.Spacing.xl)
+        .frame(maxWidth: 340)
+        .glassEffect(.regular, in: .rect(cornerRadius: Theme.cornerRadius))
+        .padding()
+    }
+}

@@ -104,12 +104,14 @@ struct ArtifactCard: View {
                 }
             Text(artifact.title.text(settings.language))
                 .font(.subheadline.weight(.semibold))
-                .lineLimit(2)
+                .lineLimit(2, reservesSpace: true)
+                .multilineTextAlignment(.leading)
             Text(artifact.period.text(settings.language))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Theme.Spacing.s)
         .background(Theme.card, in: .rect(cornerRadius: 20))
         .contentShape(.rect)

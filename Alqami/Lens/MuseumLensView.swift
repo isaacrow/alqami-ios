@@ -87,6 +87,7 @@ struct MuseumLensView: View {
         }
         .overlay(alignment: .top) { header }
         .overlay(alignment: .bottom) { footer }
+        .overlay { if model?.cameraStuck == true { CameraStuckBanner { model?.retryCamera() } } }
         .onAppear {
             if model == nil {
                 model = MuseumLensModel(artifacts: artifacts, monuments: monuments, language: settings.language)

@@ -47,6 +47,8 @@ final class LifeSizeARModel {
     var headingCorrection: Double = 0 { didSet { applyGeo() } }
     private(set) var distanceToSite: CLLocationDistance?
     private(set) var flash = false
+    /// The camera didn't start even after the fallbacks: the screen offers "Try again".
+    private(set) var cameraStuck = false
 
     @ObservationIgnored private weak var view: ARView?
     @ObservationIgnored private var config: ARWorldTrackingConfiguration?
@@ -69,12 +71,12 @@ final class LifeSizeARModel {
     func start(in view: ARView) {
         self.view = view
         guard ARWorldTrackingConfiguration.isSupported else { status = .unsupported; return }
-        if AVCaptureDevice.authorizationStatus(for: .video) == .denied { status = .cameraDenied; return }
+        if RealityToolkit.cameraBlocked { status = .cameraDenied; return }
 
         let config = RealityToolkit.worldTracking(for: view)
         self.config = config
         view.session.run(config)
-        ARCameraWatchdog.watch(view.session, configuration: config)
+        ARCameraWatchdog.watch(view.session, configuration: config, view: view) { [weak self] in self?.cameraStuck = true }
 
         let coaching = ARCoachingOverlayView()
         coaching.session = view.session
@@ -99,6 +101,14 @@ final class LifeSizeARModel {
         }
         status = .loading
         Task { await loadModel() }
+    }
+
+    /// "Try again" after the camera failed to start.
+    func retryCamera() {
+        guard let view, let config = self.config else { return }
+        cameraStuck = false
+        ARCameraWatchdog.restart(view.session, with: config)
+        ARCameraWatchdog.watch(view.session, configuration: config, view: view) { [weak self] in self?.cameraStuck = true }
     }
 
     func stop() {

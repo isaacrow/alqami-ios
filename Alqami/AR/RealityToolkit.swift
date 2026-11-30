@@ -1,4 +1,5 @@
 import ARKit
+import AVFoundation
 import RealityKit
 import UIKit
 
@@ -147,32 +148,66 @@ enum RealityToolkit {
         config.worldAlignment = heading ? .gravityAndHeading : .gravity
         config.planeDetection = [.horizontal, .vertical]
         config.environmentTexturing = .automatic
+        // One depth feature, never both: LiDAR's scene mesh already hides models behind people and walls, and
+        // asking for the mesh and people segmentation together can stop the camera from starting on some iPhones.
         if ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) {
             config.sceneReconstruction = .mesh
             view.environment.sceneUnderstanding.options.insert(.occlusion)
-            view.environment.sceneUnderstanding.options.insert(.receivesLighting)
-        }
-        if ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth) {
+        } else if ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth) {
             config.frameSemantics.insert(.personSegmentationWithDepth)
         }
         return config
     }
 
+    /// The plainest world tracking, which every ARKit iPhone runs: the camera's fallback when a richer one fails.
+    static func basicTracking(like configuration: ARConfiguration) -> ARWorldTrackingConfiguration {
+        let basic = ARWorldTrackingConfiguration()
+        basic.worldAlignment = configuration.worldAlignment
+        basic.planeDetection = [.horizontal]
+        return basic
+    }
+
+    /// True when the visitor turned the camera off for Alqami (or it's restricted).
+    static var cameraBlocked: Bool {
+        let status = AVCaptureDevice.authorizationStatus(for: .video)
+        return status == .denied || status == .restricted
+    }
+
     static var hasLiDAR: Bool { ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) }
 }
 
-/// Sometimes the camera starts black: the session runs but no picture arrives, usually because the previous AR
-/// screen hadn't released the camera yet. If no frame has arrived after a moment, restart once or twice (from Daldal).
+/// Makes sure the camera picture really starts (it can stay black when the previous AR screen still holds the
+/// camera, or when the iPhone refuses a configuration). Checks that new frames keep arriving; if not, restarts the
+/// same configuration, then falls back to plain world tracking, and finally tells the screen so it can say so.
 enum ARCameraWatchdog {
-    static func watch(_ session: ARSession, configuration: ARConfiguration, attempts: Int = 2) {
+    static func watch(_ session: ARSession, configuration: ARConfiguration, view: ARView? = nil,
+                      onGiveUp: (@MainActor () -> Void)? = nil) {
         Task { @MainActor in
-            for _ in 0..<attempts {
-                try? await Task.sleep(for: .seconds(2.5))
-                if session.currentFrame != nil { return }
-                session.pause()
-                try? await Task.sleep(for: .milliseconds(300))
-                session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
-            }
+            if await isLive(session) { return }
+            restart(session, with: configuration)
+            if await isLive(session) { return }
+            view?.environment.sceneUnderstanding.options = []
+            restart(session, with: RealityToolkit.basicTracking(like: configuration))
+            if await isLive(session) { return }
+            onGiveUp?()
         }
+    }
+
+    /// Restarts the camera on demand (the "Try again" button).
+    static func restart(_ session: ARSession, with configuration: ARConfiguration) {
+        session.pause()
+        session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
+    }
+
+    /// Waits up to 2.5 s for frames, then checks they are still coming.
+    private static func isLive(_ session: ARSession) async -> Bool {
+        for _ in 0..<10 {
+            try? await Task.sleep(for: .milliseconds(250))
+            if session.currentFrame != nil { break }
+        }
+        guard let first = session.currentFrame?.timestamp else { return false }
+        try? await Task.sleep(for: .milliseconds(400))
+        guard let next = session.currentFrame?.timestamp else { return false }
+        return next > first
     }
 }

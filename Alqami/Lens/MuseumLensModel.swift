@@ -42,6 +42,8 @@ final class MuseumLensModel {
     var opened: String?
     /// True once Alqami 8's DINOv2 recogniser is running (else Vision feature prints only).
     private(set) var usesDino = false
+    /// The camera didn't start even after the fallbacks: the screen offers "Try again".
+    private(set) var cameraStuck = false
 
     /// Shared across visits so the index is built once per launch (and read from disk after the first).
     static let index = FeaturePrintIndex()
@@ -65,14 +67,14 @@ final class MuseumLensModel {
     func start(in view: ARView) {
         self.view = view
         guard ARWorldTrackingConfiguration.isSupported else { status = .unsupported; return }
-        if AVCaptureDevice.authorizationStatus(for: .video) == .denied { status = .cameraDenied; return }
+        if RealityToolkit.cameraBlocked { status = .cameraDenied; return }
 
         let config = RealityToolkit.worldTracking(for: view)
         config.detectionObjects = Self.referenceObjects()
         config.maximumNumberOfTrackedImages = 2
         self.config = config
         view.session.run(config)
-        ARCameraWatchdog.watch(view.session, configuration: config)
+        ARCameraWatchdog.watch(view.session, configuration: config, view: view) { [weak self] in self?.cameraStuck = true }
 
         delegate.onMatch = { [weak self] match in self?.handle(match) }
         delegate.onAnchors = { [weak self] found in self?.handle(found) }
@@ -95,6 +97,14 @@ final class MuseumLensModel {
         let dino = await Task.detached(priority: .userInitiated) { DinoRecognizer(keyFor: { table[$0] }) }.value
         delegate.recognizers.setDino(dino)
         usesDino = dino != nil
+    }
+
+    /// "Try again" after the camera failed to start.
+    func retryCamera() {
+        guard let view, let config = self.config else { return }
+        cameraStuck = false
+        ARCameraWatchdog.restart(view.session, with: config)
+        ARCameraWatchdog.watch(view.session, configuration: config, view: view) { [weak self] in self?.cameraStuck = true }
     }
 
     func stop() {

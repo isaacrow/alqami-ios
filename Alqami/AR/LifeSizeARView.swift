@@ -25,9 +25,10 @@ struct LifeSizeARView: View {
         }
         .overlay(alignment: .top) { header }
         .overlay(alignment: .bottom) { controls }
+        .overlay { if model.cameraStuck { CameraStuckBanner { model.retryCamera() } } }
         .animation(.smooth, value: model.status)
         .animation(.easeOut(duration: 0.15), value: model.flash)
-        .onAppear { location.start() }
+        .onAppear { if model.item.site != nil { location.start() } }
         .onChange(of: location.location, initial: true) { _, newValue in
             if let newValue { model.update(location: newValue) }
         }
@@ -49,7 +50,7 @@ struct LifeSizeARView: View {
     private var header: some View {
         HStack(alignment: .top, spacing: Theme.Spacing.m) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(model.item.title).font(.headline)
+                Text(model.item.title).font(.headline).lineLimit(2)
                 if let subtitle = model.item.subtitle {
                     Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
                 }
@@ -70,6 +71,7 @@ struct LifeSizeARView: View {
             Text(message)
                 .font(.subheadline)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
                 .glassPanel()
 
@@ -82,27 +84,36 @@ struct LifeSizeARView: View {
                 .glassPanel()
             }
 
+            // One even row of round buttons; the big one is the main action for this moment.
             HStack(spacing: Theme.Spacing.m) {
+                if model.status == .aim {
+                    Button { model.placeInCenter() } label: {
+                        Label(settings.t("ضعه هنا", "Place here"), systemImage: "plus.viewfinder")
+                            .font(.headline).frame(maxWidth: .infinity, minHeight: Theme.controlSize - 8)
+                    }
+                    .buttonStyle(.glassProminent)
+                } else {
+                    Spacer(minLength: 0)
+                }
                 if model.status == .placed {
-                    Button(model.scale == .real ? settings.t("على الطاولة", "Tabletop") : settings.t("الحجم الحقيقي", "Real size"),
-                           systemImage: model.scale == .real ? "cube" : "arrow.up.left.and.arrow.down.right") {
+                    GlassIconButton(systemImage: model.scale == .real ? "cube" : "arrow.up.left.and.arrow.down.right",
+                                    label: model.scale == .real ? settings.t("على الطاولة", "Tabletop") : settings.t("الحجم الحقيقي", "Real size")) {
                         model.toggleScale()
                     }
-                    .buttonStyle(.glass)
-                    Button(settings.t("إعادة", "Reset"), systemImage: "arrow.counterclockwise") { model.resetSize() }
-                        .buttonStyle(.glass)
-                } else if model.status == .aim {
-                    Button(settings.t("ضعه هنا", "Place here"), systemImage: "plus.viewfinder") { model.placeInCenter() }
-                        .buttonStyle(.glassProminent)
+                    GlassIconButton(systemImage: "arrow.counterclockwise", label: settings.t("إعادة", "Reset")) { model.resetSize() }
                 }
                 if !model.isGeo, model.canGoOnSite(from: location.location) {
-                    Button(settings.t("في موقعه الحقيقي", "At the real site"), systemImage: "location.north.line") {
+                    GlassIconButton(systemImage: "location.north.line", label: settings.t("في موقعه الحقيقي", "At the real site")) {
                         model.goOnSite()
                     }
-                    .buttonStyle(.glass)
                 }
-                Spacer(minLength: 0)
                 GlassIconButton(systemImage: "camera", label: settings.t("التقاط صورة", "Take photo")) { model.takePhoto() }
+            }
+            if model.status == .placed {
+                Text(model.scale == .real ? settings.t("الحجم الحقيقي ١:١", "Real size 1:1") : settings.t("على الطاولة", "Tabletop"))
+                    .font(.caption2.weight(.semibold))
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .glassEffect(.regular, in: .capsule)
             }
         }
         .padding(Theme.Spacing.l)

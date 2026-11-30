@@ -131,14 +131,25 @@ struct MonumentDetailView: View {
                     }
                 }
 
-                HStack(spacing: Theme.Spacing.s) {
-                    Button(settings.t("بحجمه الحقيقي", "Real size in AR"), systemImage: "arkit") { showAR = true }
-                        .buttonStyle(.glassProminent)
-                    Button(settings.t("وضع الواقع", "Reality mode"), systemImage: "wand.and.rays") { showReality = true }
-                        .buttonStyle(.glass)
-                    Button(settings.t("اسأل", "Ask"), systemImage: "sparkles") { askGuide = true }
-                        .buttonStyle(.glass)
+                VStack(spacing: Theme.Spacing.s) {
+                    Button { showAR = true } label: {
+                        Label(settings.t("شاهده بحجمه الحقيقي", "See it at real size in AR"), systemImage: "arkit")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glassProminent)
+                    HStack(spacing: Theme.Spacing.s) {
+                        Button { showReality = true } label: {
+                            Label(settings.t("وضع الواقع", "Reality mode"), systemImage: "wand.and.rays").frame(maxWidth: .infinity)
+                        }
+                        Button { askGuide = true } label: {
+                            Label(settings.t("اسأل المرشد", "Ask the guide"), systemImage: "sparkles").frame(maxWidth: .infinity)
+                        }
+                    }
+                    .buttonStyle(.glass)
                 }
+                .controlSize(.large)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
 
                 Grid(alignment: .leading, horizontalSpacing: Theme.Spacing.l, verticalSpacing: Theme.Spacing.s) {
                     GridRow {

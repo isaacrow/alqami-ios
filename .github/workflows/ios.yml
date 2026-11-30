@@ -46,8 +46,9 @@ jobs:
 
       - name: Convert DINOv2 to Core ML
         if: steps.dino.outputs.cache-hit != 'true'
+        continue-on-error: true # without it the Lens falls back to Vision feature prints
         run: |
-          pip install -q "torch==2.5.1" "transformers==4.46.3" "coremltools==8.1" "numpy<2"
+          pip install -q "torch==2.4.0" "transformers==4.46.3" "coremltools==8.1" "numpy<2"
           mkdir -p Alqami/Resources/Models
           python scripts/convert_dinov2.py Alqami/Resources/Models/DINOv2Small.mlpackage
 

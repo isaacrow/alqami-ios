@@ -85,22 +85,34 @@ struct ArtifactDetailView: View {
     }
 
     private var actions: some View {
-        HStack(spacing: Theme.Spacing.s) {
-            Button(settings.t("بحجمه الحقيقي", "Real size in AR"), systemImage: "arkit") { showAR = true }
-                .buttonStyle(.glassProminent)
-            Button(settings.t("اسأل", "Ask"), systemImage: "sparkles") { askGuide = true }
-                .buttonStyle(.glass)
-            Button(speech.isSpeaking ? settings.t("إيقاف", "Stop") : settings.t("استمع", "Listen"),
-                   systemImage: speech.isSpeaking ? "stop.fill" : "speaker.wave.2") {
-                if speech.isSpeaking {
-                    speech.stop()
-                } else {
-                    speech.speak("\(artifact.title.text(settings.language)). \(artifact.description.text(settings.language))",
-                                 language: settings.language)
+        VStack(spacing: Theme.Spacing.s) {
+            Button { showAR = true } label: {
+                Label(settings.t("شاهده بحجمه الحقيقي", "See it at real size in AR"), systemImage: "arkit")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glassProminent)
+            .controlSize(.large)
+            HStack(spacing: Theme.Spacing.s) {
+                Button { askGuide = true } label: {
+                    Label(settings.t("اسأل المرشد", "Ask the guide"), systemImage: "sparkles").frame(maxWidth: .infinity)
+                }
+                Button {
+                    if speech.isSpeaking {
+                        speech.stop()
+                    } else {
+                        speech.speak("\(artifact.title.text(settings.language)). \(artifact.description.text(settings.language))",
+                                     language: settings.language)
+                    }
+                } label: {
+                    Label(speech.isSpeaking ? settings.t("إيقاف", "Stop") : settings.t("استمع", "Listen"),
+                          systemImage: speech.isSpeaking ? "stop.fill" : "speaker.wave.2").frame(maxWidth: .infinity)
                 }
             }
             .buttonStyle(.glass)
+            .controlSize(.large)
         }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
     }
 
     private var record: some View {
