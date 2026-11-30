@@ -1,5 +1,5 @@
 # Converts Alqami 8's GLB artifact models to USDZ (RealityKit can't open GLB) and publishes them as the
-# "models-1" release that the app reads (AppConfig.artifactModels). Run by hand: Actions › Artifact models › Run.
+# "models-2" release that the app reads (AppConfig.artifactModels). Run by hand: Actions › Artifact models › Run.
 name: Artifact models
 
 on:
@@ -34,7 +34,7 @@ jobs:
       - name: Publish
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: models-1
+          tag_name: models-2
           name: Artifact models (USDZ)
           files: |
             out/*.usdz

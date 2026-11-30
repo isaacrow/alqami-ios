@@ -78,9 +78,11 @@ final class TurntableModel {
         view.environment.background = .color(UIColor(red: 0.07, green: 0.06, blue: 0.045, alpha: 1))
         view.renderOptions.insert(.disableMotionBlur)
         // Image-based light: without an environment to reflect, metal (swords, vessels, gold) renders black.
-        if let studio = Self.studioEnvironment() {
-            view.environment.lighting.resource = studio
-            view.environment.lighting.intensityExponent = 1.2
+        Task { [weak view] in
+            if let studio = await Self.studioEnvironment(), let view {
+                view.environment.lighting.resource = studio
+                view.environment.lighting.intensityExponent = 1.2
+            }
         }
         let anchor = AnchorEntity(world: .zero)
         anchor.addChild(turntable)
@@ -113,7 +115,7 @@ final class TurntableModel {
     }
 
     /// A soft photo-studio sky made on the fly: warm softboxes above, a bright horizon band, a darker floor.
-    private static func studioEnvironment() -> EnvironmentResource? {
+    private static func studioEnvironment() async -> EnvironmentResource? {
         let width = 512, height = 256
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
         for y in 0..<height {
@@ -139,7 +141,7 @@ final class TurntableModel {
                                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
                                   provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
         else { return nil }
-        return try? EnvironmentResource.generate(fromEquirectangular: image)
+        return try? await EnvironmentResource(equirectangular: image)
     }
 
     func show(_ entity: Entity) {

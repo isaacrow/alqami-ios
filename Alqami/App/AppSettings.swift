@@ -40,9 +40,9 @@ final class AppSettings {
 nonisolated enum AppConfig {
     /// Alqami 8 on GitHub Pages: artifact photos and the original GLB models.
     static let alqamiSite = URL(string: "https://isaacrow.github.io/alqami8/")!
-    /// USDZ versions of the artifact models (made by scripts/convert_models.py), published as a GitHub release.
+    /// USDZ versions of the artifact models (made by scripts/build_models.sh), published as a GitHub release.
     /// RealityKit can't open GLB, so the app reads these.
-    static let artifactModels = URL(string: "https://github.com/isaacrow/alqami-ios/releases/download/models-1/")!
+    static let artifactModels = URL(string: "https://github.com/isaacrow/alqami-ios/releases/download/models-2/")!
     /// Daldal's life-size Iraqi monument models (github.com/isaacrow/daldal-maps, release "landmarks-1").
     static let monumentModels = URL(string: "https://github.com/isaacrow/daldal-maps/releases/download/landmarks-1/")!
 }
