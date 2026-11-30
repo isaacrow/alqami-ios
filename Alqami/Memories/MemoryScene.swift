@@ -30,9 +30,35 @@ enum MemoryScene {
         let width: Int
         let height: Int
         var meters: [Float]
+
+        /// Two passes of a 3 × 3 blur that keeps edges: neighbours more than 15% farther or nearer don't mix in,
+        /// so the noise goes but a person stays in front of the wall behind them.
+        func smoothed() -> DepthGrid {
+            var current = meters
+            for _ in 0..<2 {
+                var next = current
+                for y in 0..<height {
+                    for x in 0..<width {
+                        let center = current[y * width + x]
+                        var sum: Float = 0, count: Float = 0
+                        for dy in -1...1 {
+                            for dx in -1...1 {
+                                let nx = x + dx, ny = y + dy
+                                guard nx >= 0, ny >= 0, nx < width, ny < height else { continue }
+                                let value = current[ny * width + nx]
+                                if abs(value - center) / max(center, 0.01) < 0.15 { sum += value; count += 1 }
+                            }
+                        }
+                        next[y * width + x] = sum / max(count, 1)
+                    }
+                }
+                current = next
+            }
+            return DepthGrid(width: width, height: height, meters: current)
+        }
     }
 
-    static let gridWidth = 160
+    static let gridWidth = 200
     static let fieldOfView: Float = 63 * .pi / 180 // typical iPhone main camera, horizontal
 
     // MARK: Depth
@@ -49,10 +75,10 @@ enum MemoryScene {
         let gridHeight = max(2, Int(Float(gridWidth) * Float(upright.extent.height / upright.extent.width)))
 
         if let depth = photoDepth(imageSource, orientation: orientation, context: context, width: gridWidth, height: gridHeight) {
-            return (image, depth, .photoDepth)
+            return (image, depth.smoothed(), .photoDepth)
         }
         if let depth = await modelDepth(image, context: context, width: gridWidth, height: gridHeight) {
-            return (image, depth, .depthModel)
+            return (image, depth.smoothed(), .depthModel)
         }
         return (image, nil, .flat)
     }

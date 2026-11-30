@@ -48,16 +48,27 @@ nonisolated final class HandDetector: @unchecked Sendable {
 final class HandGestures {
     private(set) var hand: HandReading?
     var onDrag: (CGVector) -> Void = { _ in }
+    /// A quick pinch and release without moving: like a tap in the air.
+    var onTap: () -> Void = {}
     @ObservationIgnored private var lastPinch: CGPoint?
+    @ObservationIgnored private var pinchStarted: Date?
+    @ObservationIgnored private var pinchTravel: CGFloat = 0
 
     func handle(_ reading: HandReading?) {
         hand = reading
         guard let reading, reading.pinched else {
+            if let started = pinchStarted, Date.now.timeIntervalSince(started) < 0.45, pinchTravel < 0.04 { onTap() }
+            pinchStarted = nil
             lastPinch = nil
             return
         }
         if let lastPinch {
-            onDrag(CGVector(dx: reading.point.x - lastPinch.x, dy: reading.point.y - lastPinch.y))
+            let delta = CGVector(dx: reading.point.x - lastPinch.x, dy: reading.point.y - lastPinch.y)
+            pinchTravel += hypot(delta.dx, delta.dy)
+            onDrag(delta)
+        } else {
+            pinchStarted = .now
+            pinchTravel = 0
         }
         lastPinch = reading.point
     }
