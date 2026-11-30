@@ -1,7 +1,9 @@
 """DINOv2-small → Core ML for the Museum Lens, matching Alqami 8's recognition index.
 
 Alqami 8 (src/recognize/embedder.ts) embeds a 224 x 224 picture with ImageNet normalisation and keeps the CLS token.
-This model takes the picture as an image (RGB, 0-255), normalises it inside, and returns the CLS token (384 floats).
+This model takes the picture as an image (RGB, 0-255), normalises it inside, and returns the CLS token ("embedding",
+384 floats) and every token ("tokens", 257 x 384: the CLS and the 16 x 16 patches), which the app forks into a
+foreground map, a glare mask and an object box as Alqami 8's newer recogniser does (embedder.ts, forkSpatialTokens).
 Usage: python scripts/convert_dinov2.py Alqami/Resources/Models/DINOv2Small.mlpackage
 """
 import sys
@@ -29,7 +31,8 @@ class ClsEmbedder(torch.nn.Module):
 
     def forward(self, image):
         x = (image / 255.0 - MEAN) / STD
-        return self.dino(pixel_values=x).last_hidden_state[:, 0, :]
+        tokens = self.dino(pixel_values=x).last_hidden_state
+        return tokens[:, 0, :], tokens
 
 
 def main(target: str):
@@ -40,7 +43,7 @@ def main(target: str):
     mlmodel = ct.convert(
         traced,
         inputs=[ct.ImageType(name="image", shape=(1, 3, 224, 224), color_layout=ct.colorlayout.RGB)],
-        outputs=[ct.TensorType(name="embedding")],
+        outputs=[ct.TensorType(name="embedding"), ct.TensorType(name="tokens")],
         compute_units=ct.ComputeUnit.CPU_AND_NE,
         minimum_deployment_target=ct.target.iOS17,
         compute_precision=ct.precision.FLOAT16,

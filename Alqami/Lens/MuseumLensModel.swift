@@ -174,8 +174,14 @@ final class MuseumLensModel {
         guard match != guess else { return }
         guess = match
         guard let match, cards[match.key] == nil, let view else { return }
-        // Pin a card over what the camera points at.
-        let center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        // Pin the card on the object: at the box DINOv2's patches found, else where the camera points.
+        var center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        if let box = match.box, let frame = view.session.currentFrame {
+            // Upright (portrait) picture → the sensor's landscape picture (turned right) → the screen.
+            let sensor = CGPoint(x: box.midY, y: 1 - box.midX)
+            let normalized = sensor.applying(frame.displayTransform(for: .portrait, viewportSize: view.bounds.size))
+            center = CGPoint(x: normalized.x * view.bounds.width, y: normalized.y * view.bounds.height)
+        }
         guard let hit = view.raycast(from: center, allowing: .estimatedPlane, alignment: .any).first else { return }
         let anchor = AnchorEntity(world: hit.worldTransform)
         let card = makeCard(for: match.key)

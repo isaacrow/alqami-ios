@@ -1,15 +1,18 @@
+import CoreImage
 import CoreML
 import Foundation
 import ImageIO
-import Vision
 
 /// The Museum Lens's main recogniser: DINOv2-small on the Neural Engine against Alqami 8's own recognition index
 /// (`recognition-dinov2s.json`: 183 Al-Kafeel objects seen from 7 angles each, and manuscripts).
 ///
-/// Everything matches Alqami 8 (src/recognize/embedder.ts and decide.ts) so the index can be shared:
+/// It follows Alqami 8's newer recogniser (src/recognize/embedder.ts and recognizer.ts) step by step:
 /// - the middle 80% square of the frame, resized to 224 × 224, ImageNet-normalised (inside the Core ML model);
-/// - the CLS token, unit length; views are int8 (value / 127), also unit length; score = dot product;
-/// - a match needs the entry's own threshold, a 0.06 lead over the runner-up, and 3 frames in a row.
+/// - one forward pass gives the CLS token and the 16 × 16 patch tokens ("forked" at no extra cost, the way Tesla's
+///   vision encoder feeds several heads): a foreground map, a mask of patches blown out by vitrine glass glare, a
+///   glare-free feature (82% CLS + 18% foreground patches) and the object's box in the frame;
+/// - both the CLS and the glare-free feature are ranked against the index and merged;
+/// - a match needs the entry's own threshold and a 0.06 lead over the runner-up (and 3 frames in a row, FrameGate).
 nonisolated final class DinoRecognizer: @unchecked Sendable {
     struct Entry {
         let key: String // LensKey form: "artifact:<id>"
@@ -17,10 +20,24 @@ nonisolated final class DinoRecognizer: @unchecked Sendable {
         let views: [[Float]]
     }
 
-    static let margin: Float = 0.06
+    /// What one frame shows.
+    struct Reading {
+        let cls: [Float]
+        let glareFree: [Float]
+        let hasGlare: Bool
+        /// The object's box in the upright frame, 0…1 from the top-left.
+        let box: CGRect
+    }
 
-    private let model: VNCoreMLModel
+    static let margin: Float = 0.06
+    static let size = 224
+    static let grid = 16
+    static let crop: CGFloat = 0.8
+
+    private let model: MLModel
+    private let constraint: MLImageConstraint
     private let entries: [Entry]
+    private let context = CIContext(options: [.cacheIntermediates: false])
 
     /// Nil when the model isn't in the app (it is built by CI, see scripts/convert_dinov2.py) or the index is missing.
     /// `keyFor` turns an index key ("alkafeel:2126", "artifact:ALQ-MS-003") into a Lens key, or nil to skip it.
@@ -32,8 +49,9 @@ nonisolated final class DinoRecognizer: @unchecked Sendable {
         let configuration = MLModelConfiguration()
         configuration.computeUnits = .cpuAndNeuralEngine
         guard let mlModel = try? MLModel(contentsOf: modelURL, configuration: configuration),
-              let visionModel = try? VNCoreMLModel(for: mlModel) else { return nil }
-        model = visionModel
+              let input = mlModel.modelDescription.inputDescriptionsByName["image"]?.imageConstraint else { return nil }
+        model = mlModel
+        constraint = input
         entries = file.entries.compactMap { entry in
             guard let key = keyFor(entry.key) else { return nil }
             let views = entry.views.compactMap(Self.decodeView)
@@ -47,42 +65,144 @@ nonisolated final class DinoRecognizer: @unchecked Sendable {
     /// The Lens keys this index knows.
     var keys: Set<String> { Set(entries.map(\.key)) }
 
-    /// The best entry for the middle of this camera frame, if it clears the entry's threshold and the margin.
+    /// The best entry for this camera frame, if it clears the entry's threshold and the margin, with the object's box.
     func match(_ buffer: CVPixelBuffer, orientation: CGImagePropertyOrientation) -> FeaturePrintIndex.Match? {
-        guard let embedding = embed(buffer, orientation: orientation) else { return nil }
-        var best: (Entry, Float)?
-        var second: Float = -1
-        for entry in entries {
-            var score: Float = -1
-            for view in entry.views { score = max(score, Self.dot(embedding, view)) }
-            if let current = best, score <= current.1 {
-                second = max(second, score)
-            } else {
-                if let current = best { second = max(second, current.1) }
-                best = (entry, score)
+        guard let reading = read(buffer, orientation: orientation) else { return nil }
+        // Rank with the CLS, and with the glare-free feature when glass glare is in view; keep each entry's best.
+        var best: [String: (entry: Entry, score: Float)] = [:]
+        for feature in reading.hasGlare ? [reading.cls, reading.glareFree] : [reading.cls] {
+            for entry in entries {
+                var score: Float = -1
+                for view in entry.views { score = max(score, Self.dot(feature, view)) }
+                if score > (best[entry.key]?.score ?? -2) { best[entry.key] = (entry, score) }
             }
         }
-        guard let best, best.1 >= best.0.threshold, best.1 - second >= Self.margin else { return nil }
-        return FeaturePrintIndex.Match(key: best.0.key, confidence: Double(min(1, (best.1 - second) / 0.2)))
+        let ranked = best.values.sorted { $0.score > $1.score }
+        guard let first = ranked.first else { return nil }
+        let second = ranked.dropFirst().first?.score ?? -1
+        guard first.score >= first.entry.threshold, first.score - second >= Self.margin else { return nil }
+        return FeaturePrintIndex.Match(key: first.entry.key, confidence: Double(min(1, (first.score - second) / 0.2)), box: reading.box)
     }
 
-    private func embed(_ buffer: CVPixelBuffer, orientation: CGImagePropertyOrientation) -> [Float]? {
-        let request = VNCoreMLRequest(model: model)
-        request.imageCropAndScaleOption = .centerCrop
-        // The middle 80% of the shorter side, as Alqami 8's scanner does (normalised, in the upright picture).
-        let width = Double(CVPixelBufferGetWidth(buffer)), height = Double(CVPixelBufferGetHeight(buffer))
-        let upright = orientation == .right || orientation == .left ? (width: height, height: width) : (width: width, height: height)
-        let side = min(upright.width, upright.height) * 0.8
-        let w = side / upright.width, h = side / upright.height
-        request.regionOfInterest = CGRect(x: (1 - w) / 2, y: (1 - h) / 2, width: w, height: h)
-        let handler = VNImageRequestHandler(cvPixelBuffer: buffer, orientation: orientation)
-        try? handler.perform([request])
-        guard let array = (request.results?.first as? VNCoreMLFeatureValueObservation)?.featureValue.multiArrayValue else { return nil }
-        var vector = [Float](repeating: 0, count: array.count)
-        for index in 0..<array.count { vector[index] = array[index].floatValue }
+    // MARK: One frame
+
+    private func read(_ buffer: CVPixelBuffer, orientation: CGImagePropertyOrientation) -> Reading? {
+        // The middle 80% square of the upright picture, as 224 × 224 RGBA with rows from the top.
+        let upright = CIImage(cvPixelBuffer: buffer).oriented(orientation)
+        let extent = upright.extent
+        let side = min(extent.width, extent.height) * Self.crop
+        let square = CGRect(x: extent.midX - side / 2, y: extent.midY - side / 2, width: side, height: side)
+        let scale = CGFloat(Self.size) / side
+        let prepared = upright.cropped(to: square)
+            .transformed(by: CGAffineTransform(translationX: -square.minX, y: -square.minY))
+            .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        guard let image = context.createCGImage(prepared, from: CGRect(x: 0, y: 0, width: Self.size, height: Self.size)),
+              let pixels = image.dataProvider?.data as Data?,
+              let value = try? MLFeatureValue(cgImage: image, constraint: constraint, options: nil),
+              let provider = try? MLDictionaryFeatureProvider(dictionary: ["image": value]),
+              let output = try? model.prediction(from: provider),
+              let tokens = output.featureValue(for: "tokens")?.multiArrayValue else { return nil }
+
+        let glare = Self.glareMask(pixels, bytesPerRow: image.bytesPerRow, bytesPerPixel: image.bitsPerPixel / 8)
+        return Self.fork(tokens, glare: glare)
+    }
+
+    /// Patches where more than 30% of the 14 × 14 pixels are blown out (r, g, b > 245): vitrine glass glare.
+    static func glareMask(_ pixels: Data, bytesPerRow: Int, bytesPerPixel: Int) -> [Bool] {
+        var clipped = [Int](repeating: 0, count: grid * grid)
+        pixels.withUnsafeBytes { raw in
+            for y in 0..<size {
+                for x in 0..<size {
+                    let i = y * bytesPerRow + x * bytesPerPixel
+                    guard i + 2 < raw.count else { continue }
+                    if raw[i] > 245, raw[i + 1] > 245, raw[i + 2] > 245 {
+                        clipped[min(grid - 1, y / 14) * grid + min(grid - 1, x / 14)] += 1
+                    }
+                }
+            }
+        }
+        return clipped.map { $0 > 58 }
+    }
+
+    /// Alqami 8's forkSpatialTokens: foreground saliency from the patch tokens, the glare-free feature and the box.
+    static func fork(_ tokens: MLMultiArray, glare: [Bool]) -> Reading? {
+        let dim = 384, patches = grid * grid
+        guard tokens.count >= (patches + 1) * dim else { return nil }
+        var all = [Float](repeating: 0, count: (patches + 1) * dim)
+        for i in 0..<all.count { all[i] = tokens[i].floatValue }
+        func token(_ index: Int) -> ArraySlice<Float> { all[(index * dim)..<((index + 1) * dim)] }
+
+        let cls = normalized(Array(token(0)))
+        guard !cls.isEmpty else { return nil }
+
+        // The background: the mean of the outer ring of patches (not glare), so the object stands out.
+        var background = [Float](repeating: 0, count: dim)
+        var ring = 0
+        for p in 0..<patches where !glare[p] {
+            let gy = p / grid, gx = p % grid
+            guard gx == 0 || gx == grid - 1 || gy == 0 || gy == grid - 1 else { continue }
+            for (k, v) in token(p + 1).enumerated() { background[k] += v }
+            ring += 1
+        }
+        if ring > 0 { background = normalized(background) }
+
+        var salience = [Float](repeating: 0, count: patches)
+        for p in 0..<patches {
+            let t = token(p + 1)
+            var norm: Float = 0, dotCls: Float = 0, dotBg: Float = 0
+            for (k, v) in t.enumerated() {
+                norm += v * v
+                dotCls += v * cls[k]
+                dotBg += v * (ring > 0 ? background[k] : 0)
+            }
+            norm = sqrt(norm)
+            let simCls = norm > 0 ? dotCls / norm : 0
+            let simBg = ring > 0 && norm > 0 ? dotBg / norm : 0
+            let gy = p / grid, gx = p % grid
+            let dx = (Float(gx) + 0.5) / Float(grid) - 0.5, dy = (Float(gy) + 0.5) / Float(grid) - 0.5
+            let centerPrior = exp(-(dx * dx + dy * dy) * 2.2)
+            var value = (simCls * 0.65 + (1 - simBg) * 0.35) * centerPrior
+            if glare[p] { value *= 0.15 }
+            salience[p] = value
+        }
+        let low = salience.min() ?? 0, span = max(1e-5, (salience.max() ?? 1) - low)
+
+        var pool = [Float](repeating: 0, count: dim)
+        var weightSum: Float = 0, mass: Float = 0
+        var sumX: Float = 0, sumY: Float = 0, sumX2: Float = 0, sumY2: Float = 0
+        for p in 0..<patches {
+            let value = (salience[p] - low) / span
+            guard value >= 0.42, !glare[p] else { continue }
+            let w = value * value
+            let nx = (Float(p % grid) + 0.5) / Float(grid), ny = (Float(p / grid) + 0.5) / Float(grid)
+            sumX += nx * w; sumY += ny * w; sumX2 += nx * nx * w; sumY2 += ny * ny * w
+            mass += w
+            for (k, v) in token(p + 1).enumerated() { pool[k] += v * w }
+            weightSum += w
+        }
+
+        var glareFree = cls
+        if weightSum > 0 {
+            let foreground = normalized(pool.map { $0 / weightSum })
+            glareFree = normalized(zip(cls, foreground).map { $0 * 0.82 + $1 * 0.18 })
+        }
+
+        // The box from the salient patches' spread, mapped from the crop back to the whole frame.
+        var box = CGRect(x: 0.5 - 0.24, y: 0.46 - 0.21, width: 0.48, height: 0.42)
+        if mass > 0.1 {
+            let mx = sumX / mass, my = sumY / mass
+            let sx = sqrt(max(0.004, sumX2 / mass - mx * mx)), sy = sqrt(max(0.004, sumY2 / mass - my * my))
+            let c = Float(crop)
+            let cx = min(0.78, max(0.22, 0.5 + (mx - 0.5) * c)), cy = min(0.72, max(0.24, 0.48 + (my - 0.5) * c))
+            let w = min(0.76, max(0.28, sx * 3.4 * c)), h = min(0.64, max(0.26, sy * 3.4 * c))
+            box = CGRect(x: CGFloat(cx - w / 2), y: CGFloat(cy - h / 2), width: CGFloat(w), height: CGFloat(h))
+        }
+        return Reading(cls: cls, glareFree: glareFree, hasGlare: glare.contains(true), box: box)
+    }
+
+    private static func normalized(_ vector: [Float]) -> [Float] {
         let norm = sqrt(vector.reduce(0) { $0 + $1 * $1 })
-        guard norm > 0 else { return nil }
-        return vector.map { $0 / norm }
+        return norm > 0 ? vector.map { $0 / norm } : []
     }
 
     private static func dot(_ a: [Float], _ b: [Float]) -> Float {
@@ -94,11 +214,8 @@ nonisolated final class DinoRecognizer: @unchecked Sendable {
     /// An int8 view from the index: each byte / 127, then unit length.
     static func decodeView(_ base64: String) -> [Float]? {
         guard let data = Data(base64Encoded: base64) else { return nil }
-        var vector = data.map { Float(Int8(bitPattern: $0)) / 127 }
-        let norm = sqrt(vector.reduce(0) { $0 + $1 * $1 })
-        guard norm > 0 else { return nil }
-        for index in vector.indices { vector[index] /= norm }
-        return vector
+        let vector = normalized(data.map { Float(Int8(bitPattern: $0)) / 127 })
+        return vector.isEmpty ? nil : vector
     }
 
     private struct IndexFile: Decodable {

@@ -18,6 +18,8 @@ nonisolated final class FeaturePrintIndex: @unchecked Sendable {
         let key: String
         /// 0...1: how much closer the best match is than the runner-up.
         let confidence: Double
+        /// Where the object is in the upright picture (0…1 from the top-left), when the recogniser can tell.
+        var box: CGRect? = nil
     }
 
     private let lock = NSLock()
