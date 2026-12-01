@@ -163,7 +163,9 @@ struct LiveTextPhotoView: View {
         }
         .overlay(alignment: .bottom) {
             if ImageAnalyzer.isSupported {
-                Text(settings.t("اضغط مطولاً على أي كتابة لتحديدها أو ترجمتها", "Touch and hold any writing to select or translate it"))
+                // Apple's Live Text doesn't read Arabic script yet; Visual Look Up and Latin script work.
+                Text(settings.t("اضغط مطولاً لتحديد النص اللاتيني أو للبحث البصري (قراءة الخط العربي غير مدعومة بعد من Apple)",
+                                "Touch and hold to select Latin-script text or use Visual Look Up (Apple doesn't read Arabic script yet)"))
                     .font(.footnote).glassPanel().padding(Theme.Spacing.xl)
             }
         }

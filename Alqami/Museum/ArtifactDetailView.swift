@@ -15,6 +15,9 @@ struct ArtifactDetailView: View {
     @State private var fullScreen3D = false
     @State private var translating = false
     @State private var photo = false
+    @Environment(GeminiSettings.self) private var gemini
+    @State private var pilgrimText: String?
+    @State private var pilgrimBusy = false
     @State private var lookalikes: [Artifact] = []
 
     var body: some View {
@@ -49,10 +52,32 @@ struct ArtifactDetailView: View {
                 Text(artifact.description.text(settings.language))
                     .font(.body)
                     .lineSpacing(4)
-                // Apple's on-device translation: Persian, Urdu, Turkish and more for pilgrims and visitors.
+                // Apple's on-device translation (Arabic, English, Turkish, Hindi and more; not Persian or Urdu yet —
+                // the guide answers those through Gemini).
                 Button(settings.t("ترجمة إلى لغة أخرى", "Translate into another language"), systemImage: "translate") { translating = true }
                     .font(.footnote)
                     .translationPresentation(isPresented: $translating, text: artifact.description.text(settings.language))
+                // Persian, Urdu and Kurdish (many pilgrims' languages) aren't in Apple's Translation: Gemini translates.
+                if gemini.isConfigured {
+                    Menu {
+                        ForEach([("فارسی", "Persian"), ("اردو", "Urdu"), ("کوردی", "Kurdish (Sorani)")], id: \.1) { language in
+                            Button(language.0) { translateForPilgrims(into: language.1) }
+                        }
+                    } label: {
+                        Label(pilgrimBusy ? settings.t("يترجم…", "Translating…") : "فارسی · اردو · کوردی", systemImage: "globe.asia.australia")
+                    }
+                    .font(.footnote)
+                    .disabled(pilgrimBusy)
+                }
+                if let pilgrimText {
+                    Text(pilgrimText)
+                        .font(.body)
+                        .padding(Theme.Spacing.m)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Theme.card, in: .rect(cornerRadius: 14))
+                        .environment(\.layoutDirection, .rightToLeft)
+                        .textSelection(.enabled)
+                }
 
                 if !artifact.facts.isEmpty || artifact.dimensions != nil {
                     record
@@ -222,6 +247,18 @@ struct ArtifactDetailView: View {
         }
         .lineLimit(1)
         .minimumScaleFactor(0.8)
+    }
+
+    private func translateForPilgrims(into language: String) {
+        pilgrimBusy = true
+        let translator = GeminiText(instruction: "You translate museum labels faithfully. Translate the text into \(language). Keep names, dates and numbers exact. Reply with the translation only.",
+                                    keeper: gemini.keeperURL, key: Keychain.read("gemini.key"))
+        let text = "\(artifact.title.text(.ar))
+\(artifact.description.text(.ar))"
+        Task {
+            pilgrimText = await translator.ask(text) ?? settings.t("تعذّرت الترجمة الآن.", "The translation didn't work right now.")
+            pilgrimBusy = false
+        }
     }
 
     private func listen() {

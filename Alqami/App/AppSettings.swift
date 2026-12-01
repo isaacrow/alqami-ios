@@ -30,7 +30,7 @@ final class AppSettings {
     func t(_ ar: String, _ en: String) -> String { language == .ar ? ar : en }
 
     /// Objects opened on this visit (today), for the My Visit card.
-    private(set) var visited: [String] = UserDefaults.standard.stringArray(forKey: "visited.\(Self.today)") ?? []
+    private(set) var visited: [String] = UserDefaults.standard.stringArray(forKey: "visited.\(AppSettings.today)") ?? []
 
     func markVisited(_ id: String) {
         guard !visited.contains(id) else { return }
