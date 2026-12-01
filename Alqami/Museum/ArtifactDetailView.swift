@@ -15,6 +15,11 @@ struct ArtifactDetailView: View {
     @State private var fullScreen3D = false
     @State private var translating = false
     @State private var photo = false
+    @State private var reading = false
+
+    private var isManuscript: Bool {
+        artifact.category == "manuscripts" || !artifact.pagePins.isEmpty || artifact.id.contains("MSS") || artifact.id.contains("QUR")
+    }
     @Environment(GeminiSettings.self) private var gemini
     @State private var pilgrimText: String?
     @State private var pilgrimBusy = false
@@ -48,6 +53,14 @@ struct ArtifactDetailView: View {
                 actions
                 header
                 factChips
+                if isManuscript {
+                    Button { reading = true } label: {
+                        Label(settings.t("اقرأ المخطوطة عن قرب", "Read the manuscript up close"), systemImage: "book.pages")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.large)
+                }
 
                 Text(artifact.description.text(settings.language))
                     .font(.body)
@@ -132,6 +145,7 @@ struct ArtifactDetailView: View {
         .fullScreenCover(isPresented: $showAR) {
             LifeSizeARView(item: placeable)
         }
+        .fullScreenCover(isPresented: $reading) { ManuscriptReaderView(artifact: artifact) }
         .fullScreenCover(isPresented: $photo) {
             LiveTextPhotoView(url: artifact.pageImageURL, title: artifact.title.text(settings.language))
         }

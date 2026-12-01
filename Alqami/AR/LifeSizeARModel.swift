@@ -159,6 +159,9 @@ final class LifeSizeARModel {
         reticle.isEnabled = false
         status = .placed
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        let height = item.realHeight.map { $0 >= 1 ? "\(Int($0.rounded())) m" : "\(Int(($0 * 100).rounded())) cm" } ?? ""
+        AccessibilityPrefs.describe(ar: "وُضع \(item.title) بحجمه الحقيقي \(height) أمامك. تجوّل حوله.",
+                                    en: "\(item.title) is placed in front of you at its real size, \(height). Walk around it.")
     }
 
     func placeInCenter() {
@@ -196,7 +199,7 @@ final class LifeSizeARModel {
         anchor.addChild(holder)
         view.installGestures([.rotation, .translation, .scale], for: holder)
         self.holder = holder
-        playAppear(holder)
+        if !AccessibilityPrefs.comfort { playAppear(holder) }
     }
 
     /// Rises out of the floor over half a second.

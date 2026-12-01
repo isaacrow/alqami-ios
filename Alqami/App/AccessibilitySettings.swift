@@ -1,0 +1,82 @@
+import AVFoundation
+import SwiftUI
+import UIKit
+
+/// Comfort mode and audio description, readable from anywhere (AR screens included).
+/// Each is "automatic" by default: comfort follows iOS Reduce Motion, audio description follows VoiceOver.
+enum AccessibilityPrefs {
+    /// 0 automatic, 1 on, 2 off.
+    private static func choice(_ key: String) -> Int { UserDefaults.standard.integer(forKey: key) }
+
+    /// Less motion: no spinning models, particle bursts, floating dust or bobbing characters; gentle transitions.
+    static var comfort: Bool {
+        switch choice("a11y.comfort") {
+        case 1: true
+        case 2: false
+        default: UIAccessibility.isReduceMotionEnabled
+        }
+    }
+
+    /// AR moments spoken aloud: what was placed and how big, what the Lens recognised, where you are.
+    static var audioDescription: Bool {
+        switch choice("a11y.describe") {
+        case 1: true
+        case 2: false
+        default: UIAccessibility.isVoiceOverRunning
+        }
+    }
+
+    private static let voice = AVSpeechSynthesizer()
+
+    /// Says a short description: through VoiceOver when it's on, else with the app's voice.
+    static func describe(ar: String, en: String) {
+        guard audioDescription else { return }
+        let language = AppLanguage(rawValue: UserDefaults.standard.string(forKey: "language") ?? "ar") ?? .ar
+        let text = language == .ar ? ar : en
+        if UIAccessibility.isVoiceOverRunning {
+            UIAccessibility.post(notification: .announcement, argument: text)
+        } else {
+            let utterance = AVSpeechUtterance(string: text)
+            utterance.voice = VoiceLibrary.best(for: language)
+            voice.stopSpeaking(at: .word)
+            voice.speak(utterance)
+        }
+    }
+}
+
+struct AccessibilitySettingsView: View {
+    @Environment(AppSettings.self) private var settings
+    @AppStorage("a11y.comfort") private var comfort = 0
+    @AppStorage("a11y.describe") private var describe = 0
+
+    var body: some View {
+        Form {
+            Section {
+                Picker(settings.t("وضع الراحة", "Comfort mode"), selection: $comfort) {
+                    Text(settings.t("تلقائي", "Automatic")).tag(0)
+                    Text(settings.t("مفعّل", "On")).tag(1)
+                    Text(settings.t("متوقف", "Off")).tag(2)
+                }
+            } footer: {
+                Text(settings.t("حركة أقل: لا دوران للنماذج ولا جسيمات ولا غبار متطاير ولا تمايل للشخصيات. «تلقائي» يتبع إعداد «تقليل الحركة» في iPhone.",
+                                "Less motion: no spinning models, particle bursts, floating dust or bobbing characters. Automatic follows the iPhone's Reduce Motion setting."))
+            }
+            Section {
+                Picker(settings.t("الوصف الصوتي", "Audio description"), selection: $describe) {
+                    Text(settings.t("تلقائي", "Automatic")).tag(0)
+                    Text(settings.t("مفعّل", "On")).tag(1)
+                    Text(settings.t("متوقف", "Off")).tag(2)
+                }
+            } footer: {
+                Text(settings.t("يصف لحظات الواقع المعزز بالصوت: ما وُضع وحجمه، وما تعرّفت عليه العدسة. «تلقائي» يعمل مع VoiceOver.",
+                                "Describes AR moments aloud: what was placed and how big, what the Lens recognised. Automatic turns it on with VoiceOver."))
+            }
+            Section {
+                Label(settings.t("حجم النص يتبع إعداد iPhone (الإعدادات › تسهيلات الاستخدام › حجم النص).",
+                                 "Text size follows the iPhone's setting (Settings › Accessibility › Larger Text)."), systemImage: "textformat.size")
+                Label(settings.t("كل الأزرار تعمل مع VoiceOver والتحكم الصوتي.", "Every button works with VoiceOver and Voice Control."), systemImage: "accessibility")
+            }
+        }
+        .navigationTitle(settings.t("تسهيلات الاستخدام", "Accessibility"))
+    }
+}

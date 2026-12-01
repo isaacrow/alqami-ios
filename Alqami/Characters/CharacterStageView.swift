@@ -436,7 +436,7 @@ final class CharacterStageModel {
         bust.setJaw(jaw)
 
         // Hovering: a slow rise and fall.
-        floater.position.y = 0.025 * sin(clock * 1.1)
+        floater.position.y = AccessibilityPrefs.comfort ? 0 : 0.025 * sin(clock * 1.1)
 
         // Facing the visitor plus any spin they gave him; breathing; mirror mode copies their head.
         let camera = view.cameraTransform.translation

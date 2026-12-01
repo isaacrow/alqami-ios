@@ -58,7 +58,7 @@ enum ModelStage {
         model.position = -bounds.center * scale
         let turntable = Entity()
         turntable.addChild(model)
-        if !UIAccessibility.isReduceMotionEnabled { turntable.components.set(SpinComponent()) }
+        if !AccessibilityPrefs.comfort { turntable.components.set(SpinComponent()) }
         stage.addChild(turntable)
 
         // Key, fill and rim lights.

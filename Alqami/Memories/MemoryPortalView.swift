@@ -196,6 +196,7 @@ final class MemoryPortalModel {
                 source = prepared.source
             }
             let dust = MemoryScene.dust()
+            dust.isEnabled = !AccessibilityPrefs.comfort
             content.addChild(dust)
             self.dust = dust
             scene = content
@@ -241,8 +242,11 @@ final class MemoryPortalModel {
         self.anchor = anchor
         lastSide = nil
         status = .portal
-        playAppear(door)
-        burst(at: portal, count: 600)
+        if !AccessibilityPrefs.comfort {
+            playAppear(door)
+            burst(at: portal, count: 600)
+        }
+        AccessibilityPrefs.describe(ar: "فُتح باب الذكرى أمامك. امشِ عبره لتدخل.", en: "The memory's doorway is open in front of you. Walk through it to enter.")
         UIImpactFeedbackGenerator(style: .soft).impactOccurred()
     }
 
@@ -252,7 +256,8 @@ final class MemoryPortalModel {
     func stepInside() {
         guard !transitioning, status == .portal, let portal, let door, let scene else { return }
         transitioning = true
-        burst(at: portal, count: 4_000)
+        if !AccessibilityPrefs.comfort { burst(at: portal, count: 4_000) }
+        AccessibilityPrefs.describe(ar: "أنت داخل الذكرى الآن.", en: "You're inside the memory now.")
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         var grown = portal.transform
         grown.scale = SIMD3(repeating: 14)

@@ -221,6 +221,8 @@ final class MuseumLensModel {
         view?.scene.addAnchor(anchor)
         cards[key] = anchor
         shown.append(key)
+        let title = describe(key).0
+        AccessibilityPrefs.describe(ar: "تعرّفت العدسة على: \(title)", en: "The Lens recognised: \(title)")
     }
 
     private func makeCard(for key: String) -> Entity {
