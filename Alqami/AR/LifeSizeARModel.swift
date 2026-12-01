@@ -80,8 +80,13 @@ final class LifeSizeARModel {
 
         let config = RealityToolkit.worldTracking(for: view)
         self.config = config
-        view.session.run(config)
-        ARCameraWatchdog.watch(view.session, configuration: config, view: view) { [weak self] in self?.cameraStuck = true }
+        // Start the camera a moment after the page underneath has let go of its 3D view.
+        Task { [weak self, weak view] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard let view else { return }
+            view.session.run(config)
+            ARCameraWatchdog.watch(view.session, configuration: config, view: view) { [weak self] in self?.cameraStuck = true }
+        }
 
         let coaching = ARCoachingOverlayView()
         coaching.session = view.session

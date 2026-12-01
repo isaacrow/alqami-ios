@@ -170,7 +170,7 @@ struct TourPlayerView: View {
         VStack(spacing: Theme.Spacing.m) {
             TabView(selection: $index) {
                 ForEach(Array(tour.stops.enumerated()), id: \.offset) { offset, stop in
-                    ModelViewer { try await model(for: stop) }
+                    ModelViewer(paused: arStop != nil) { try await model(for: stop) }
                         .clipShape(.rect(cornerRadius: Theme.cornerRadius))
                         .padding(.horizontal, Theme.Spacing.l)
                         .tag(offset)

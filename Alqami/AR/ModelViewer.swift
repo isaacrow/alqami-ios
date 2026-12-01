@@ -7,6 +7,9 @@ import UIKit
 /// Drawn with SwiftUI's RealityView and a virtual camera (as Daldal does), not a second ARView: an ARView kept alive
 /// under an AR screen can leave that screen's camera picture black.
 struct ModelViewer: View {
+    /// True while an AR screen is open over this page: the viewer then takes itself out entirely. A RealityKit view
+    /// left alive under an AR screen can leave that screen's camera black (Apple's open RealityKit bug, forum 786543).
+    var paused = false
     /// Finds the model file on disk (downloading it if needed).
     let load: () async throws -> URL
     @Environment(AppSettings.self) private var settings
@@ -17,7 +20,9 @@ struct ModelViewer: View {
         ZStack {
             LinearGradient(colors: [Color(red: 0.16, green: 0.13, blue: 0.09), Color(red: 0.05, green: 0.045, blue: 0.035)],
                            startPoint: .top, endPoint: .bottom)
-            if let stage {
+            if paused {
+                Image(systemName: "arkit").font(.largeTitle).foregroundStyle(Theme.gold.opacity(0.5))
+            } else if let stage {
                 RealityView { content in
                     content.camera = .virtual
                     content.add(stage)

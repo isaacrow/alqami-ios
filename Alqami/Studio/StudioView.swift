@@ -179,7 +179,7 @@ struct ScanDetailView: View {
 
     var body: some View {
         VStack(spacing: Theme.Spacing.l) {
-            ModelViewer { [scan] in scan.modelURL }
+            ModelViewer(paused: showAR) { [scan] in scan.modelURL }
                 .frame(height: 380)
                 .clipShape(.rect(cornerRadius: Theme.cornerRadius))
             Button(settings.t("بحجمه الحقيقي", "Real size in AR"), systemImage: "arkit") { showAR = true }

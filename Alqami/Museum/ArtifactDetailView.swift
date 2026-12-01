@@ -16,7 +16,7 @@ struct ArtifactDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-                ModelViewer { try await store.localModel(for: artifact) }
+                ModelViewer(paused: showAR || fullScreen3D) { try await store.localModel(for: artifact) }
                     .frame(height: 360)
                     .clipShape(.rect(cornerRadius: Theme.cornerRadius))
                     .overlay(alignment: .bottomLeading) {
