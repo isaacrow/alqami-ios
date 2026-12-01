@@ -253,8 +253,7 @@ struct ArtifactDetailView: View {
         pilgrimBusy = true
         let translator = GeminiText(instruction: "You translate museum labels faithfully. Translate the text into \(language). Keep names, dates and numbers exact. Reply with the translation only.",
                                     keeper: gemini.keeperURL, key: Keychain.read("gemini.key"))
-        let text = "\(artifact.title.text(.ar))
-\(artifact.description.text(.ar))"
+        let text = artifact.title.text(.ar) + "\n" + artifact.description.text(.ar)
         Task {
             pilgrimText = await translator.ask(text) ?? settings.t("تعذّرت الترجمة الآن.", "The translation didn't work right now.")
             pilgrimBusy = false
