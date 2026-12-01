@@ -18,7 +18,7 @@ struct MeshScanView: View {
     var body: some View {
         ZStack {
             MeshContainer(model: model)
-                .ignoresSafeArea()
+                .arSurface()
                 .onTapGesture(coordinateSpace: .local) { point in model.setFocus(at: point) }
         }
         .overlay(alignment: .top) {

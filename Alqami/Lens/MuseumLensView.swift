@@ -87,7 +87,7 @@ struct MuseumLensView: View {
         ZStack {
             if let model {
                 LensContainer(model: model)
-                    .ignoresSafeArea()
+                    .arSurface()
                     .onTapGesture(coordinateSpace: .local) { point in model.tap(at: point) }
                 Reticle()
             }
@@ -203,6 +203,7 @@ struct LensResultSheet: View {
                 }
             }
         }
+        .navigationDestination(for: Artifact.self) { ArtifactDetailView(artifact: $0) }
     }
 }
 

@@ -208,16 +208,12 @@ enum RealityToolkit {
     static func worldTracking(for view: ARView, heading: Bool = false) -> ARWorldTrackingConfiguration {
         let config = ARWorldTrackingConfiguration()
         config.worldAlignment = heading ? .gravityAndHeading : .gravity
-        config.planeDetection = [.horizontal, .vertical]
+        config.planeDetection = [.horizontal]
         config.environmentTexturing = .automatic
-        // One depth feature, never both: LiDAR's scene mesh already hides models behind people and walls, and
-        // asking for the mesh and people segmentation together can stop the camera from starting on some iPhones.
-        if ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) {
-            config.sceneReconstruction = .mesh
-            view.environment.sceneUnderstanding.options.insert(.occlusion)
-        } else if ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth) {
-            config.frameSemantics.insert(.personSegmentationWithDepth)
-        }
+        // Plain world tracking only. The richer options (LiDAR scene mesh, people segmentation) left the camera
+        // picture black on visitors' iPhones while Reality mode's plain session showed it, so they are left off here;
+        // Scan 3D & Mesh turns the mesh on for itself.
+        view.environment.sceneUnderstanding.options = []
         return config
     }
 

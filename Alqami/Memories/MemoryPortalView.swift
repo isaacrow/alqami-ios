@@ -22,7 +22,7 @@ struct MemoryPortalView: View {
     var body: some View {
         ZStack {
             PortalContainer(model: model, memory: memory)
-                .ignoresSafeArea()
+                .arSurface()
                 .onTapGesture(coordinateSpace: .local) { point in model.place(at: point) }
                 .gesture(screenDrag)
                 .simultaneousGesture(screenZoom)

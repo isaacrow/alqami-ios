@@ -18,7 +18,7 @@ struct TeachObjectView: View {
     var body: some View {
         ZStack {
             TeachContainer(model: model)
-                .ignoresSafeArea()
+                .arSurface()
                 .onTapGesture(coordinateSpace: .local) { point in model.placeBox(at: point) }
         }
         .overlay(alignment: .top) {

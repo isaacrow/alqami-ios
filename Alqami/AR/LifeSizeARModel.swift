@@ -49,6 +49,8 @@ final class LifeSizeARModel {
     private(set) var flash = false
     /// The visitor's hand: pinch and move sideways to turn the model, up and down to resize it.
     let hands = HandGestures()
+    /// The camera's own report, shown when the visitor holds a finger on the title (to find a black camera's cause).
+    private(set) var diagnostics = ""
     @ObservationIgnored private let handDelegate = HandSessionDelegate()
     /// The camera didn't start even after the fallbacks: the screen offers "Try again".
     private(set) var cameraStuck = false
@@ -103,6 +105,7 @@ final class LifeSizeARModel {
             self?.moveReticle()
         }
         handDelegate.onHand = { [weak self] reading in self?.hands.handle(reading) }
+        handDelegate.onStatus = { [weak self] line in self?.diagnostics = line }
         handDelegate.attach(to: view.session)
         hands.onDrag = { [weak self] delta in self?.handDrag(delta) }
 

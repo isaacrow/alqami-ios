@@ -8,6 +8,7 @@ struct LifeSizeARView: View {
     @Environment(LocationService.self) private var location
     @State private var model: LifeSizeARModel
     @State private var dragStartCorrection: Double?
+    @State private var showDiagnostics = false
 
     init(item: Placeable) {
         _model = State(initialValue: LifeSizeARModel(item: item))
@@ -16,7 +17,7 @@ struct LifeSizeARView: View {
     var body: some View {
         ZStack {
             LifeSizeContainer(model: model)
-                .ignoresSafeArea()
+                .arSurface()
                 .onTapGesture(coordinateSpace: .local) { point in model.place(at: point) }
                 .simultaneousGesture(alignGesture, including: model.isGeo ? .all : .subviews)
             HandIndicator(hand: model.hands.hand)
@@ -61,6 +62,18 @@ struct LifeSizeARView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .glassPanel()
+            .onLongPressGesture { showDiagnostics.toggle() }
+            .overlay(alignment: .bottom) {
+                if showDiagnostics {
+                    Text(model.diagnostics.isEmpty ? "no camera frames yet" : model.diagnostics)
+                        .font(.caption2.monospaced())
+                        .environment(\.layoutDirection, .leftToRight)
+                        .padding(8)
+                        .background(.black.opacity(0.75), in: .rect(cornerRadius: 10))
+                        .offset(y: 44)
+                        .textSelection(.enabled)
+                }
+            }
             GlassIconButton(systemImage: "xmark", label: settings.t("إغلاق", "Close")) { dismiss() }
         }
         .padding(.horizontal, Theme.Spacing.l)

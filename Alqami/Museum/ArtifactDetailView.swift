@@ -11,6 +11,7 @@ struct ArtifactDetailView: View {
     /// Apple Intelligence writes a short spoken introduction from the record; else the record is read.
     @State private var narration: TourNarration?
     @State private var preparing = false
+    @State private var fullScreen3D = false
 
     var body: some View {
         ScrollView {
@@ -28,9 +29,16 @@ struct ArtifactDetailView: View {
                                 .padding(10)
                         }
                     }
+                    .overlay(alignment: .topTrailing) {
+                        GlassIconButton(systemImage: "arrow.up.left.and.arrow.down.right", label: settings.t("ملء الشاشة", "Full screen")) {
+                            fullScreen3D = true
+                        }
+                        .padding(10)
+                    }
 
                 actions
                 header
+                factChips
 
                 Text(artifact.description.text(settings.language))
                     .font(.body)
@@ -46,6 +54,8 @@ struct ArtifactDetailView: View {
                     }
                     .font(.footnote)
                 }
+
+                related
             }
             .padding(Theme.Spacing.l)
         }
@@ -53,6 +63,14 @@ struct ArtifactDetailView: View {
         .navigationTitle(artifact.itemCode)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                ShareLink(item: artifact.canonicalURL ?? AppConfig.alqamiSite,
+                          subject: Text(artifact.title.text(settings.language)),
+                          message: Text("\(artifact.title.text(settings.language)) · \(artifact.period.text(settings.language))")) {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .accessibilityLabel(settings.t("مشاركة", "Share"))
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     settings.toggleFavorite(artifact.id)
@@ -65,10 +83,59 @@ struct ArtifactDetailView: View {
         .fullScreenCover(isPresented: $showAR) {
             LifeSizeARView(item: placeable)
         }
+        .fullScreenCover(isPresented: $fullScreen3D) {
+            FullScreenModel(title: artifact.title.text(settings.language)) { try await store.localModel(for: artifact) }
+        }
         .sheet(isPresented: $askGuide) {
             NavigationStack { GuideChatView(persona: .alqami, topic: .artifact(artifact)) }
         }
         .onDisappear { speech.stop() }
+    }
+
+    /// Period, material, size and number at a glance.
+    private var factChips: some View {
+        let chips: [(String, String)] = [
+            ("calendar", artifact.period.text(settings.language)),
+            ("square.stack.3d.up", artifact.material?.text(settings.language) ?? ""),
+            ("ruler", artifact.realSizeMeters.map { settings.t("\(Int(($0 * 100).rounded())) سم", "\(Int(($0 * 100).rounded())) cm") } ?? ""),
+            ("number", artifact.itemCode),
+        ].filter { !$0.1.isEmpty }
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Theme.Spacing.s) {
+                ForEach(chips, id: \.1) { chip in
+                    Label(chip.1, systemImage: chip.0)
+                        .font(.caption.weight(.medium))
+                        .lineLimit(1)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Theme.gold.opacity(0.14), in: .capsule)
+                        .overlay(Capsule().strokeBorder(Theme.gold.opacity(0.35)))
+                }
+            }
+        }
+    }
+
+    /// More from the same part of the collection.
+    @ViewBuilder
+    private var related: some View {
+        let more = store.artifacts.filter { $0.id != artifact.id && $0.categoryLabel == artifact.categoryLabel }.prefix(12)
+        let others = more.isEmpty ? store.artifacts.filter { $0.id != artifact.id && $0.category == artifact.category }.prefix(12) : more
+        if !others.isEmpty {
+            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                Text(settings.t("من المجموعة نفسها", "From the same collection")).font(.headline)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: Theme.Spacing.m) {
+                        ForEach(Array(others)) { other in
+                            NavigationLink(value: other) {
+                                ArtifactCard(artifact: other).frame(width: 150)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .padding(.top, Theme.Spacing.m)
+        }
     }
 
     private var header: some View {

@@ -139,7 +139,7 @@ nonisolated final class NeuralRealityEngine: @unchecked Sendable {
         if let model = state.0, let redrawn = predict(model, camera: input, depth: depth, strength: state.1) {
             output = redrawn
         } else {
-            output = Self.timeLens(input)
+            output = Self.timeLens(input, strength: state.1)
         }
 
         // Temporal steadiness, as Tesla does by conditioning on the previous output: models that take the previous
@@ -203,24 +203,32 @@ nonisolated final class NeuralRealityEngine: @unchecked Sendable {
         return out.transformed(by: scale)
     }
 
-    /// The built-in look with no AI model: warm, restored-looking colour and soft light, like an old photograph
-    /// brought back to life. Honest placeholder, labelled as such on screen.
-    static func timeLens(_ image: CIImage) -> CIImage {
-        let colors = CIFilter.colorControls()
-        colors.inputImage = image
-        colors.saturation = 1.2
-        colors.contrast = 1.08
-        let sepia = CIFilter.sepiaTone()
-        sepia.inputImage = colors.outputImage
-        sepia.intensity = 0.35
+    /// The built-in look with no AI model: a golden-hour restoration grade — warm light, richer colour, lifted
+    /// shadows, a soft glow — whose strength follows the slider. An honest placeholder, labelled as such on screen.
+    static func timeLens(_ image: CIImage, strength: Double = 0.6) -> CIImage {
+        let s = Float(min(max(strength, 0), 1))
+        let warm = CIFilter.temperatureAndTint()
+        warm.inputImage = image
+        warm.neutral = CIVector(x: 6500, y: 0)
+        warm.targetNeutral = CIVector(x: CGFloat(6500 - 1700 * s), y: CGFloat(8 * s))
+        let vibrance = CIFilter.vibrance()
+        vibrance.inputImage = warm.outputImage
+        vibrance.amount = 0.45 * s
+        let shadows = CIFilter.highlightShadowAdjust()
+        shadows.inputImage = vibrance.outputImage
+        shadows.shadowAmount = 0.35 * s
+        shadows.highlightAmount = 1 - 0.15 * s
+        let sharpen = CIFilter.sharpenLuminance()
+        sharpen.inputImage = shadows.outputImage
+        sharpen.sharpness = 0.35
         let bloom = CIFilter.bloom()
-        bloom.inputImage = sepia.outputImage
-        bloom.radius = 12
-        bloom.intensity = 0.5
+        bloom.inputImage = sharpen.outputImage
+        bloom.radius = 9
+        bloom.intensity = 0.22 * s
         let vignette = CIFilter.vignette()
         vignette.inputImage = bloom.outputImage
-        vignette.radius = 1.6
-        vignette.intensity = 0.8
+        vignette.radius = 2.2
+        vignette.intensity = 0.25 * s
         return (vignette.outputImage ?? image).cropped(to: image.extent)
     }
 }

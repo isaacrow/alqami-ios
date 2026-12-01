@@ -31,7 +31,7 @@ struct CharacterStageView: View {
         ZStack {
             if let model {
                 StageContainer(model: model)
-                    .ignoresSafeArea()
+                    .arSurface()
                     .onTapGesture { model.summon() }
                     .gesture(moveGesture(model))
                     .simultaneousGesture(zoomGesture(model))

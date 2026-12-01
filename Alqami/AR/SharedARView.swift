@@ -20,7 +20,7 @@ struct SharedARView: View {
         ZStack {
             if let model {
                 SharedContainer(model: model)
-                    .ignoresSafeArea()
+                    .arSurface()
                     .onTapGesture(coordinateSpace: .local) { point in model.place(at: point) }
             }
         }

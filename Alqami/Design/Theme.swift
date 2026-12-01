@@ -45,13 +45,15 @@ struct GlassIconButton: View {
     let action: () -> Void
 
     var body: some View {
+        // Apple's own glass button: a custom glass layer on a plain button can swallow the tap on iOS 26.
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.title3.weight(.semibold))
-                .frame(width: Theme.controlSize, height: Theme.controlSize)
+                .frame(width: Theme.controlSize - 12, height: Theme.controlSize - 12)
+                .contentShape(.circle)
         }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
+        .buttonStyle(.glass)
+        .buttonBorderShape(.circle)
         .accessibilityLabel(label)
     }
 }
@@ -72,6 +74,12 @@ struct LanguageMenu: View {
 }
 
 extension View {
+    /// An AR camera view: full screen, and always drawn left-to-right (the app's Arabic right-to-left layout must not
+    /// mirror the camera's own view; the panels on top stay right-to-left).
+    func arSurface() -> some View {
+        environment(\.layoutDirection, .leftToRight).ignoresSafeArea()
+    }
+
     /// The panel style used over the camera.
     func glassPanel() -> some View {
         padding(.horizontal, Theme.Spacing.l)

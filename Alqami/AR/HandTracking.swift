@@ -77,8 +77,11 @@ final class HandGestures {
 /// Feeds camera frames to the hand detector for screens that have no session delegate of their own.
 final class HandSessionDelegate: NSObject, ARSessionDelegate {
     var onHand: (HandReading?) -> Void = { _ in }
+    /// A line for the diagnostics panel: tracking, frames and picture brightness, and any ARKit error.
+    var onStatus: (String) -> Void = { _ in }
     private let queue = DispatchQueue(label: "net.alqami.hands", qos: .userInitiated)
     private nonisolated let detector = HandDetector()
+    private nonisolated let meter = FrameMeter()
 
     func attach(to session: ARSession) {
         session.delegateQueue = queue
@@ -86,9 +89,53 @@ final class HandSessionDelegate: NSObject, ARSessionDelegate {
     }
 
     nonisolated func session(_ session: ARSession, didUpdate frame: ARFrame) {
+        if let line = meter.note(frame) { Task { @MainActor in self.onStatus(line) } }
         guard detector.shouldProcess(frame.timestamp) else { return }
         let hand = detector.hand(in: frame.capturedImage)
         Task { @MainActor in self.onHand(hand) }
+    }
+
+    nonisolated func session(_ session: ARSession, didFailWithError error: any Error) {
+        let line = "ARKit error: \(error.localizedDescription)"
+        Task { @MainActor in self.onStatus(line) }
+    }
+}
+
+/// Once a second: how many camera frames arrived, how bright they are (0 = black, 1 = white), and the tracking state.
+nonisolated final class FrameMeter: @unchecked Sendable {
+    private var count = 0
+    private var last: TimeInterval = 0
+
+    func note(_ frame: ARFrame) -> String? {
+        count += 1
+        guard frame.timestamp - last >= 1 else { return nil }
+        let rate = last == 0 ? 0 : Double(count) / (frame.timestamp - last)
+        last = frame.timestamp
+        count = 0
+        let state: String
+        switch frame.camera.trackingState {
+        case .normal: state = "normal"
+        case .notAvailable: state = "not available"
+        case .limited(let reason): state = "limited (\(reason))"
+        }
+        return String(format: "camera %.0f fps · brightness %.2f · tracking %@ · %ldx%ld", rate,
+                      Self.brightness(frame.capturedImage), state,
+                      CVPixelBufferGetWidth(frame.capturedImage), CVPixelBufferGetHeight(frame.capturedImage))
+    }
+
+    /// Mean of a sparse grid of the luma plane.
+    private static func brightness(_ buffer: CVPixelBuffer) -> Double {
+        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        guard CVPixelBufferGetPlaneCount(buffer) > 0, let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0) else { return -1 }
+        let width = CVPixelBufferGetWidthOfPlane(buffer, 0), height = CVPixelBufferGetHeightOfPlane(buffer, 0)
+        let row = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+        let pixels = base.assumingMemoryBound(to: UInt8.self)
+        var sum = 0, n = 0
+        for y in stride(from: 0, to: height, by: max(1, height / 24)) {
+            for x in stride(from: 0, to: width, by: max(1, width / 32)) { sum += Int(pixels[y * row + x]); n += 1 }
+        }
+        return n > 0 ? Double(sum) / Double(n) / 255 : -1
     }
 }
 

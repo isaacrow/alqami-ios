@@ -17,15 +17,21 @@ struct RealityModeView: View {
 
     var body: some View {
         ZStack {
-            RealityContainer(model: model).ignoresSafeArea()
-            if let frame = model.frame {
-                Image(decorative: frame, scale: 1)
-                    .resizable()
-                    .scaledToFill()
-                    .ignoresSafeArea()
-                    .opacity(model.mix)
-                    .allowsHitTesting(false)
-            }
+            RealityContainer(model: model).arSurface()
+            // The redrawn picture fills the screen without pushing the layout wider than it (which threw the
+            // panels off the edges).
+            Color.clear
+                .overlay {
+                    if let frame = model.frame {
+                        Image(decorative: frame, scale: 1)
+                            .resizable()
+                            .scaledToFill()
+                            .opacity(model.mix)
+                    }
+                }
+                .clipped()
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
         }
         .overlay(alignment: .top) { header }
         .overlay(alignment: .bottom) { controls }
@@ -55,9 +61,10 @@ struct RealityModeView: View {
                     Button(settings.t("إزالة النموذج", "Remove the model"), systemImage: "trash", role: .destructive) { model.removeModel() }
                 }
             } label: {
-                Image(systemName: "cpu").font(.title3.weight(.semibold)).frame(width: Theme.controlSize, height: Theme.controlSize)
+                Image(systemName: "cpu").font(.title3.weight(.semibold)).frame(width: Theme.controlSize - 12, height: Theme.controlSize - 12)
             }
-            .glassEffect(.regular.interactive(), in: .circle)
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
             GlassIconButton(systemImage: "xmark", label: settings.t("إغلاق", "Close")) { dismiss() }
         }
         .padding(.horizontal, Theme.Spacing.l)
@@ -97,7 +104,7 @@ final class RealityModeModel {
     private(set) var error: String?
     private(set) var cameraStuck = false
     @ObservationIgnored private var config: ARWorldTrackingConfiguration?
-    var mix: Double = 0.85
+    var mix: Double = 0.75
     var strength: Double = 0.6 { didSet { engine.strength = strength } }
 
     @ObservationIgnored private let engine = NeuralRealityEngine()
