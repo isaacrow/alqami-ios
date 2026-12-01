@@ -49,6 +49,8 @@ targets:
         NSSpeechRecognitionUsageDescription: "لفهم سؤالك المنطوق على الجهاز. To understand your spoken question on the device."
         NSPhotoLibraryAddUsageDescription: "لحفظ صور الواقع المعزز. To save AR photos."
         ITSAppUsesNonExemptEncryption: false
+        # Tours keep talking with the screen locked.
+        UIBackgroundModes: [audio]
         NFCReaderUsageDescription: "لقراءة بطاقات NFC بجانب القطع. To read the NFC labels beside objects."
         NSLocalNetworkUsageDescription: "ليرى من حولك القطع نفسها في الواقع المعزز المشترك. So people around you can see the same objects in Shared AR."
         NSBonjourServices: [_alqami-ar._tcp, _alqami-ar._udp]

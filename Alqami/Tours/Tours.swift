@@ -1,4 +1,5 @@
 import FoundationModels
+import MediaPlayer
 import Translation
 import Observation
 import SwiftUI
@@ -228,18 +229,46 @@ struct TourPlayerView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             if narration == nil { narration = TourNarration(language: settings.language) }
+            registerLockScreen()
             narrator.onFinish = {
                 guard playing else { return }
                 if index < tour.stops.count - 1 { index += 1 } else { playing = false }
             }
         }
+        .onChange(of: playing) { _, _ in updateNowPlaying() }
         .onChange(of: index) { _, _ in
+            updateNowPlaying()
             spoken = ""
             narrator.stop()
             if playing { Task { await speakStop() } }
         }
-        .onDisappear { narrator.stop() }
+        .onDisappear {
+            narrator.stop()
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            let center = MPRemoteCommandCenter.shared()
+            [center.playCommand, center.pauseCommand, center.nextTrackCommand, center.previousTrackCommand].forEach { $0.removeTarget(nil) }
+        }
         .fullScreenCover(item: $arStop) { stop in LifeSizeARView(item: placeable(stop)) }
+    }
+
+    /// The tour on the lock screen and in Control Center: the stop's title, play/pause, next and previous.
+    private func registerLockScreen() {
+        let center = MPRemoteCommandCenter.shared()
+        [center.playCommand, center.pauseCommand, center.nextTrackCommand, center.previousTrackCommand].forEach { $0.removeTarget(nil) }
+        center.playCommand.addTarget { _ in play(); return .success }
+        center.pauseCommand.addTarget { _ in pause(); return .success }
+        center.nextTrackCommand.addTarget { _ in move(1); return .success }
+        center.previousTrackCommand.addTarget { _ in move(-1); return .success }
+        updateNowPlaying()
+    }
+
+    private func updateNowPlaying() {
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
+            MPMediaItemPropertyTitle: stop.title(settings.language),
+            MPMediaItemPropertyArtist: tour.title.text(settings.language),
+            MPMediaItemPropertyAlbumTitle: settings.t("علقمي", "Alqami"),
+            MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0,
+        ]
     }
 
     private func play() {
