@@ -101,6 +101,12 @@ struct GuideView: View {
                                     "Life-size scanned busts that speak aloud with moving mouths. AI recreations, on your device."))
                 }
 
+                Section {
+                    NavigationLink { PrayerView() } label: {
+                        Label(settings.t("مواقيت الصلاة والقبلة", "Prayer times and Qibla"), systemImage: "moon.stars")
+                    }
+                }
+
                 Section(settings.t("محادثة نصية", "Chat")) {
                     ForEach(Persona.allCases) { persona in
                         NavigationLink {

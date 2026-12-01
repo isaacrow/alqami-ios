@@ -58,21 +58,6 @@ struct GlassIconButton: View {
     }
 }
 
-/// The language switch shown in every room's toolbar.
-struct LanguageMenu: View {
-    @Environment(AppSettings.self) private var settings
-
-    var body: some View {
-        Menu {
-            Button("العربية") { settings.language = .ar }
-            Button("English") { settings.language = .en }
-        } label: {
-            Image(systemName: "globe")
-        }
-        .accessibilityLabel(settings.t("اللغة", "Language"))
-    }
-}
-
 extension View {
     /// An AR camera view: full screen, and always drawn left-to-right (the app's Arabic right-to-left layout must not
     /// mirror the camera's own view; the panels on top stay right-to-left).

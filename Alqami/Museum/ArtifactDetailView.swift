@@ -1,4 +1,5 @@
 import SwiftUI
+import Translation
 
 /// One object: its 3D model, the museum's record, and the ways to see it in AR or ask about it.
 struct ArtifactDetailView: View {
@@ -12,6 +13,9 @@ struct ArtifactDetailView: View {
     @State private var narration: TourNarration?
     @State private var preparing = false
     @State private var fullScreen3D = false
+    @State private var translating = false
+    @State private var photo = false
+    @State private var lookalikes: [Artifact] = []
 
     var body: some View {
         ScrollView {
@@ -27,8 +31,13 @@ struct ArtifactDetailView: View {
                             .padding(10)
                     }
                     .overlay(alignment: .topTrailing) {
-                        GlassIconButton(systemImage: "arrow.up.left.and.arrow.down.right", label: settings.t("ملء الشاشة", "Full screen")) {
-                            fullScreen3D = true
+                        VStack(spacing: Theme.Spacing.s) {
+                            GlassIconButton(systemImage: "arrow.up.left.and.arrow.down.right", label: settings.t("ملء الشاشة", "Full screen")) {
+                                fullScreen3D = true
+                            }
+                            GlassIconButton(systemImage: "text.viewfinder", label: settings.t("الصورة والنص الحي", "Photo and Live Text")) {
+                                photo = true
+                            }
                         }
                         .padding(10)
                     }
@@ -40,6 +49,10 @@ struct ArtifactDetailView: View {
                 Text(artifact.description.text(settings.language))
                     .font(.body)
                     .lineSpacing(4)
+                // Apple's on-device translation: Persian, Urdu, Turkish and more for pilgrims and visitors.
+                Button(settings.t("ترجمة إلى لغة أخرى", "Translate into another language"), systemImage: "translate") { translating = true }
+                    .font(.footnote)
+                    .translationPresentation(isPresented: $translating, text: artifact.description.text(settings.language))
 
                 if !artifact.facts.isEmpty || artifact.dimensions != nil {
                     record
@@ -50,6 +63,20 @@ struct ArtifactDetailView: View {
                         Label(settings.t("السجل الأصلي", "Original record"), systemImage: "link")
                     }
                     .font(.footnote)
+                }
+
+                if !lookalikes.isEmpty {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                        Text(settings.t("قطع تشبهها", "Objects that look like this")).font(.headline)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(spacing: Theme.Spacing.m) {
+                                ForEach(lookalikes) { other in
+                                    NavigationLink(value: other) { ArtifactCard(artifact: other).frame(width: 150) }
+                                        .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
                 }
 
                 related
@@ -80,6 +107,20 @@ struct ArtifactDetailView: View {
         .fullScreenCover(isPresented: $showAR) {
             LifeSizeARView(item: placeable)
         }
+        .fullScreenCover(isPresented: $photo) {
+            LiveTextPhotoView(url: artifact.pageImageURL, title: artifact.title.text(settings.language))
+        }
+        .task(id: artifact.id) {
+            // By appearance, from Alqami 8's DINOv2 views.
+            var keys: [String: String] = [:]
+            for item in store.artifacts {
+                keys[item.itemCode] = item.id
+                keys["artifact:\(item.id)"] = item.id
+            }
+            let table = keys, id = artifact.id
+            let ids = await Task.detached(priority: .utility) { SimilarObjects.similar(to: id, keyFor: table) }.value
+            lookalikes = ids.compactMap { store.artifact(id: $0) }
+        }
         .fullScreenCover(isPresented: $fullScreen3D) {
             FullScreenModel(title: artifact.title.text(settings.language)) { try await store.localModel(for: artifact) }
         }
@@ -87,6 +128,7 @@ struct ArtifactDetailView: View {
             NavigationStack { GuideChatView(persona: .alqami, topic: .artifact(artifact)) }
         }
         .onDisappear { speech.stop() }
+        .onAppear { settings.markVisited(artifact.id) }
     }
 
     /// Period, material, size and number at a glance.

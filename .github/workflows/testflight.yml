@@ -1,0 +1,120 @@
+# Signed build for TestFlight and the App Store. Run by hand: Actions › TestFlight › Run workflow.
+# Needs these repository secrets (Settings › Secrets and variables › Actions), from an Apple Developer account:
+#   APPLE_TEAM_ID     your 10-character team ID (developer.apple.com › Membership)
+#   ASC_KEY_ID        App Store Connect API key ID (App Store Connect › Users and Access › Integrations › Keys)
+#   ASC_ISSUER_ID     that page's Issuer ID
+#   ASC_KEY_P8        the downloaded AuthKey_XXXX.p8 file, base64-encoded (base64 -i AuthKey_XXXX.p8)
+# The app record (bundle ID net.alqami.app, plus net.alqami.app.Clip) must exist in App Store Connect first.
+name: TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: Build number (must be higher than the last upload)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use the newest Xcode 26
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$XCODE" ]; then echo "::error::No Xcode 26 on this runner"; ls -d /Applications/Xcode*; exit 1; fi
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      # The Museum Lens's DINOv2-small model (Core ML), matching Alqami 8's recognition index. Built once, then cached.
+      - name: Cache the Lens model
+        id: dino
+        uses: actions/cache@v4
+        with:
+          path: Alqami/Resources/Models/DINOv2Small.mlpackage
+          key: dinov2-${{ hashFiles('scripts/convert_dinov2.py') }}
+
+      - uses: actions/setup-python@v5
+        if: steps.dino.outputs.cache-hit != 'true'
+        with:
+          python-version: "3.11"
+
+      - name: Convert DINOv2 to Core ML
+        if: steps.dino.outputs.cache-hit != 'true'
+        continue-on-error: true # without it the Lens falls back to Vision feature prints
+        run: |
+          pip install -q "torch==2.4.0" "transformers==4.46.3" "coremltools==8.1" "numpy<2"
+          mkdir -p Alqami/Resources/Models
+          python scripts/convert_dinov2.py Alqami/Resources/Models/DINOv2Small.mlpackage
+
+      # Every 3D model inside the app, so it works offline from the first launch: the artifact models
+      # (release models-2 of this repository, made by the "Artifact models" workflow) and Daldal's monuments.
+      - name: Bundle the 3D models
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p Alqami/Resources/Bundled
+          gh release download models-2 -R "$GITHUB_REPOSITORY" -p "*.usdz" -D Alqami/Resources/Bundled \
+            || echo "::warning::No artifact models release yet; the app will download them instead"
+          for attempt in 1 2 3; do
+            gh release download landmarks-1 -R isaacrow/daldal-maps -p "Q*.usdz" -D Alqami/Resources/Bundled --skip-existing && break
+            echo "retrying the monument models ($attempt)"; sleep 5
+          done
+          python3 - <<'PY'
+          import hashlib, json, os
+          folder = "Alqami/Resources/Bundled"
+          wanted = {m["model"]: m["sha256"] for m in json.load(open("Alqami/Resources/Data/iraq-monuments.json"))}
+          for name in os.listdir(folder):
+              if not name.startswith("Q"):
+                  continue
+              path = os.path.join(folder, name)
+              if name not in wanted or hashlib.sha256(open(path, "rb").read()).hexdigest() != wanted[name]:
+                  print("not bundled (unknown or checksum mismatch):", name); os.remove(path)
+          PY
+          du -sh Alqami/Resources/Bundled; ls Alqami/Resources/Bundled | wc -l
+
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          # The museum's Apple team signs this build.
+          sed -i '' "s/DEVELOPMENT_TEAM: \"\"/DEVELOPMENT_TEAM: \"$APPLE_TEAM_ID\"/" project.yml
+          xcodegen generate
+
+      - name: App Store Connect key
+        run: |
+          mkdir -p ~/private_keys
+          echo "${{ secrets.ASC_KEY_P8 }}" | base64 --decode > ~/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
+
+      - name: Archive (signed by Xcode with the API key)
+        run: |
+          set -o pipefail
+          xcodebuild archive             -project Alqami.xcodeproj -scheme Alqami -configuration Release             -destination 'generic/platform=iOS' -archivePath build/Alqami.xcarchive             -allowProvisioningUpdates             -authenticationKeyPath ~/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8             -authenticationKeyID ${{ secrets.ASC_KEY_ID }} -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }}             DEVELOPMENT_TEAM=$APPLE_TEAM_ID CURRENT_PROJECT_VERSION=${{ inputs.build_number }}             | tee archive.log | grep -E "error:|ARCHIVE (SUCCEEDED|FAILED)" || true
+          grep -q "ARCHIVE SUCCEEDED" archive.log
+
+      - name: Upload to App Store Connect
+        run: |
+          cat > ExportOptions.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath build/Alqami.xcarchive -exportOptionsPlist ExportOptions.plist             -exportPath build/export -allowProvisioningUpdates             -authenticationKeyPath ~/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8             -authenticationKeyID ${{ secrets.ASC_KEY_ID }} -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }}
+
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testflight-logs
+          path: "*.log"

@@ -13,6 +13,7 @@ struct AlqamiApp: App {
     @State private var location = LocationService()
     @State private var scans = ScanLibrary()
     @State private var gemini = GeminiSettings()
+    @State private var kiosk = KioskController()
 
     var body: some Scene {
         WindowGroup {
@@ -23,6 +24,7 @@ struct AlqamiApp: App {
                 .environment(location)
                 .environment(scans)
                 .environment(gemini)
+                .environment(kiosk)
                 .environment(\.layoutDirection, settings.language.layoutDirection)
                 .environment(\.locale, settings.language.locale)
                 .preferredColorScheme(.dark)
@@ -36,10 +38,18 @@ struct RootView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(ArtifactStore.self) private var artifacts
     @Environment(MonumentStore.self) private var monuments
+    @Environment(KioskController.self) private var kiosk
     @State private var linked: String?
 
     var body: some View {
         tabs
+            .id(kiosk.session) // a new kiosk session closes every screen
+            .overlay {
+                if kiosk.enabled && kiosk.attract {
+                    KioskAttractView().transition(.opacity)
+                }
+            }
+            .animation(.easeInOut(duration: 0.6), value: kiosk.attract)
             // alqami://artifact/<id> and alqami://monument/<QID>: from the AR site, AR Quick Look's button, or a QR.
             .onOpenURL { url in linked = CodeResolver.key(for: url.absoluteString, artifacts: artifacts, monuments: monuments) }
             .sheet(isPresented: Binding(get: { linked != nil }, set: { if !$0 { linked = nil } })) {
@@ -52,7 +62,9 @@ struct RootView: View {
             Tab(settings.t("المتحف", "Museum"), systemImage: "building.columns") { CatalogView() }
             Tab(settings.t("العراق", "Iraq"), systemImage: "map") { MonumentsView() }
             Tab(settings.t("العدسة", "Lens"), systemImage: "viewfinder") { LensHubView() }
-            Tab(settings.t("الاستوديو", "Studio"), systemImage: "cube.transparent") { StudioView() }
+            if !kiosk.enabled {
+                Tab(settings.t("الاستوديو", "Studio"), systemImage: "cube.transparent") { StudioView() }
+            }
             Tab(settings.t("المرشد", "Guide"), systemImage: "sparkles") { GuideView() }
         }
     }

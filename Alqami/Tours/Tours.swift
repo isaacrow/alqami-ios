@@ -1,4 +1,5 @@
 import FoundationModels
+import Translation
 import Observation
 import SwiftUI
 
@@ -163,6 +164,9 @@ struct TourPlayerView: View {
     @State private var spoken = ""
     @State private var playing = false
     @State private var arStop: TourStop?
+    @State private var prayerPause = false
+    @State private var translating = false
+    @Environment(LocationService.self) private var location
 
     private var stop: TourStop { tour.stops[index] }
 
@@ -190,6 +194,14 @@ struct TourPlayerView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxHeight: 160)
+                if prayerPause {
+                    Label(settings.t("وقت الصلاة: توقفت الجولة. اضغط تشغيل للمتابعة لاحقاً.", "Prayer time: the tour has paused. Press play to continue later."),
+                          systemImage: "moon.stars")
+                        .font(.footnote).foregroundStyle(Theme.gold)
+                }
+                Button(settings.t("ترجمة", "Translate"), systemImage: "translate") { translating = true }
+                    .font(.footnote)
+                    .translationPresentation(isPresented: $translating, text: spoken.isEmpty ? stop.recordText(settings.language) : spoken)
             }
             .padding(.horizontal, Theme.Spacing.l)
 
@@ -231,6 +243,7 @@ struct TourPlayerView: View {
     }
 
     private func play() {
+        prayerPause = false
         playing = true
         Task { await speakStop() }
     }
@@ -245,6 +258,12 @@ struct TourPlayerView: View {
     }
 
     private func speakStop() async {
+        // The adhan comes first: the tour waits.
+        if PrayerClock.isPrayerTime(at: location.location?.coordinate) {
+            playing = false
+            prayerPause = true
+            return
+        }
         let current = stop
         let text = await narration?.text(for: current) ?? current.recordText(settings.language)
         guard playing, current == stop else { return }

@@ -29,6 +29,17 @@ final class AppSettings {
     /// The Arabic or English wording, by the chosen language.
     func t(_ ar: String, _ en: String) -> String { language == .ar ? ar : en }
 
+    /// Objects opened on this visit (today), for the My Visit card.
+    private(set) var visited: [String] = UserDefaults.standard.stringArray(forKey: "visited.\(Self.today)") ?? []
+
+    func markVisited(_ id: String) {
+        guard !visited.contains(id) else { return }
+        visited.append(id)
+        UserDefaults.standard.set(visited, forKey: "visited.\(Self.today)")
+    }
+
+    private static var today: String { Date.now.formatted(.iso8601.year().month().day()) }
+
     func isFavorite(_ id: String) -> Bool { favorites.contains(id) }
 
     func toggleFavorite(_ id: String) {

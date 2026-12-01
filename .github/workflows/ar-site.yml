@@ -68,6 +68,7 @@ jobs:
         run: |
           npm install --no-save qrcode
           node scripts/make_ar_site.mjs "${{ steps.pages.outputs.base_url }}" site
+          cp docs/privacy.html site/privacy.html
 
       - uses: actions/upload-pages-artifact@v3
         with:

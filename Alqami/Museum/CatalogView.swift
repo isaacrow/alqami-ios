@@ -7,13 +7,20 @@ struct CatalogView: View {
     @State private var query = ""
     @State private var category: String?
     @State private var favoritesOnly = false
+    @State private var path = NavigationPath()
+    @State private var numberPad = false
+    @State private var myVisit = false
+    @State private var library = false
+    @State private var tagged: String?
+    @State private var nfc = NFCLabelReader()
+    @Environment(MonumentStore.self) private var monuments
 
     private var results: [Artifact] {
         store.search(query, category: category, favorites: favoritesOnly ? settings.favorites : nil)
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                     hero
@@ -33,6 +40,15 @@ struct CatalogView: View {
             .background(Theme.background.ignoresSafeArea())
             .searchable(text: $query, prompt: settings.t("ابحث في المقتنيات", "Search the collection"))
             .navigationDestination(for: Artifact.self) { ArtifactDetailView(artifact: $0) }
+            .navigationDestination(isPresented: $myVisit) { MyVisitView() }
+            .navigationDestination(isPresented: $library) { MoonLibraryView() }
+            .sheet(isPresented: $numberPad) {
+                NavigationStack { NumberLookupView { artifact in path.append(artifact) } }
+                    .presentationDetents([.large])
+            }
+            .sheet(isPresented: Binding(get: { tagged != nil }, set: { if !$0 { tagged = nil } })) {
+                if let tagged { LensResultSheet(key: tagged) }
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     NavigationLink { ToursView() } label: {
@@ -41,9 +57,20 @@ struct CatalogView: View {
                 }
                 ToolbarItem(placement: .principal) { AlqamiLogo(height: 26) }
                 ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink { MoonLibraryView() } label: {
-                        Label(settings.t("المكتبة", "Library"), systemImage: "books.vertical")
+                    Menu {
+                        Button(settings.t("رقم القطعة", "Object number"), systemImage: "number") { numberPad = true }
+                        if NFCLabelReader.isAvailable {
+                            Button(settings.t("المس بطاقة NFC", "Tap an NFC label"), systemImage: "wave.3.right") {
+                                nfc.onText = { text in tagged = CodeResolver.key(for: text, artifacts: store, monuments: monuments) }
+                                nfc.begin(prompt: settings.t("قرّب iPhone من بطاقة القطعة", "Hold your iPhone near the object's label"))
+                            }
+                        }
+                        Button(settings.t("زيارتي", "My visit"), systemImage: "figure.walk") { myVisit = true }
+                        Button(settings.t("المكتبة · قمر", "Library · Moon"), systemImage: "books.vertical") { library = true }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
                     }
+                    .accessibilityLabel(settings.t("المزيد", "More"))
                 }
                 ToolbarItem(placement: .topBarTrailing) { LanguageMenu() }
             }
