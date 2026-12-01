@@ -211,8 +211,7 @@ private struct LensContainer: UIViewRepresentable {
     let model: MuseumLensModel
 
     func makeUIView(context: Context) -> ARView {
-        let view = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
-        view.renderOptions.insert(.disableMotionBlur)
+        let view = ARViewPool.take()
         model.start(in: view)
         return view
     }
@@ -220,6 +219,6 @@ private struct LensContainer: UIViewRepresentable {
     func updateUIView(_ uiView: ARView, context: Context) {}
 
     static func dismantleUIView(_ uiView: ARView, coordinator: ()) {
-        uiView.session.pause()
+        ARViewPool.release(uiView)
     }
 }

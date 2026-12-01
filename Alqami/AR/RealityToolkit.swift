@@ -269,3 +269,46 @@ enum ARCameraWatchdog {
         return next > first
     }
 }
+
+/// One AR view for the whole app, reused by every AR screen instead of a new one each time. Apple's open RealityKit
+/// bugs (developer forums 786543) leave the camera black when a second AR/RealityKit view comes up after another;
+/// keeping a single long-lived view and swapping its content is the recommended way around them.
+enum ARViewPool {
+    private static var shared: ARView?
+
+    /// The shared view, cleaned for a new screen; a fresh one if the shared view is already on screen (an AR
+    /// screen opened from inside another).
+    static func take() -> ARView {
+        if let view = shared, view.superview == nil {
+            reset(view)
+            return view
+        }
+        let view = makeView()
+        if shared == nil { shared = view }
+        return view
+    }
+
+    private static func makeView() -> ARView {
+        let view = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
+        view.renderOptions.insert(.disableMotionBlur)
+        return view
+    }
+
+    /// When a screen closes: stop the camera and clear what that screen added.
+    static func release(_ view: ARView) {
+        view.session.pause()
+        reset(view)
+    }
+
+    private static func reset(_ view: ARView) {
+        view.scene.anchors.removeAll()
+        for overlay in view.subviews where overlay is ARCoachingOverlayView { overlay.removeFromSuperview() }
+        for recognizer in view.gestureRecognizers ?? [] where recognizer is EntityGestureRecognizer {
+            view.removeGestureRecognizer(recognizer)
+        }
+        view.session.delegate = nil
+        view.debugOptions = []
+        view.environment.sceneUnderstanding.options = []
+        view.environment.background = .cameraFeed()
+    }
+}

@@ -44,7 +44,7 @@ struct CharacterStageView: View {
         .overlay { if model?.cameraStuck == true { CameraStuckBanner { model?.retryCamera() } } }
         .onAppear {
             if model == nil {
-                let chat = GuideChat(persona: persona, topic: .none, artifacts: artifacts, monuments: monuments, language: settings.language)
+                let chat = GuideChat(persona: persona, topic: .none, artifacts: artifacts, monuments: monuments, language: settings.language, gemini: gemini)
                 model = CharacterStageModel(persona: persona, chat: chat, language: settings.language, gemini: gemini)
             }
         }
@@ -101,10 +101,17 @@ struct CharacterStageView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(persona.name(settings.language)).font(.headline)
                 Text(persona.about(settings.language)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                if let model {
-                    Label(model.usesGemini ? "Gemini Live" : settings.t("على الجهاز", "On device"),
-                          systemImage: model.usesGemini ? "waveform.circle" : "iphone")
-                        .font(.caption2).foregroundStyle(Theme.gold)
+                HStack(spacing: Theme.Spacing.s) {
+                    // Always on screen: this is a recreation, not the person (EU AI Act Art. 50 practice).
+                    Label(settings.t("محاكاة بالذكاء الاصطناعي", "AI recreation"), systemImage: "sparkles")
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Theme.gold.opacity(0.2), in: .capsule)
+                    if let model {
+                        Label(model.usesGemini ? "Gemini Live" : settings.t("على الجهاز", "On device"),
+                              systemImage: model.usesGemini ? "waveform.circle" : "iphone")
+                            .font(.caption2).foregroundStyle(Theme.gold)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -345,15 +352,20 @@ final class CharacterStageModel {
         if usesGemini {
             startLive()
         } else {
+            let notice = language == .ar
+                ? "تنبيه: هذا صوت محاكاة بالذكاء الاصطناعي لـ\(persona.name(.ar))، وليس الشخص نفسه. "
+                : "Note: this is an AI recreation of \(persona.name(.en)), not the person. "
             let greeting = chat.unavailable.map { "\(persona.about(language)). \($0)" } ?? chat.lines.first?.text ?? ""
-            say(greeting)
+            say(notice + greeting)
         }
     }
 
     private func startLive() {
         guard let rig = CharacterRig.rig(for: persona) else { return }
         let ar = language == .ar
-        let greeting = ar ? "[الزائر وصل للتو. حيّه بجملة قصيرة وعرّف بنفسك.]" : "[A visitor has just arrived. Greet them in one short sentence and introduce yourself.]"
+        let greeting = ar
+            ? "[الزائر وصل للتو. ابدأ بقول إنك محاكاة بالذكاء الاصطناعي ولست الشخص نفسه، ثم حيّه بجملة قصيرة وعرّف بنفسك.]"
+            : "[A visitor has just arrived. First say that you are an AI recreation, not the person himself, then greet them in one short sentence and introduce yourself.]"
         let callbacks = GeminiLive.Callbacks(
             onState: { [weak self] state in self?.liveActive = state == "listening" },
             onVisitorWords: { [weak self] words in
@@ -500,8 +512,7 @@ private struct StageContainer: UIViewRepresentable {
     let model: CharacterStageModel
 
     func makeUIView(context: Context) -> ARView {
-        let view = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
-        view.renderOptions.insert(.disableMotionBlur)
+        let view = ARViewPool.take()
         model.start(in: view)
         return view
     }
@@ -509,6 +520,6 @@ private struct StageContainer: UIViewRepresentable {
     func updateUIView(_ uiView: ARView, context: Context) {}
 
     static func dismantleUIView(_ uiView: ARView, coordinator: ()) {
-        uiView.session.pause()
+        ARViewPool.release(uiView)
     }
 }

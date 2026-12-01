@@ -290,3 +290,115 @@ nonisolated final class GeminiLive: NSObject, @unchecked Sendable, URLSessionWeb
         lock.withLock { _level = min(1, rms * 9) }
     }
 }
+
+/// Text answers from Gemini, for the guide and the characters when Apple Intelligence doesn't speak the visitor's
+/// language (Arabic, Persian, Urdu…). With a key: the REST API. With only the key keeper: a text-only Live session
+/// (the keeper's tokens open Live sessions). Returns nil on any failure, so the caller falls back to the records.
+nonisolated final class GeminiText: @unchecked Sendable {
+    private let lock = NSLock()
+    private let instruction: String
+    private let keeper: String
+    private let key: String?
+    private var history: [[String: Any]] = []
+    private var socket: URLSessionWebSocketTask?
+
+    init(instruction: String, keeper: String, key: String?) {
+        self.instruction = instruction
+        self.keeper = keeper
+        self.key = key
+    }
+
+    func ask(_ prompt: String) async -> String? {
+        if let key, !key.isEmpty { return await rest(prompt, key: key) }
+        if !keeper.trimmingCharacters(in: .whitespaces).isEmpty { return await live(prompt) }
+        return nil
+    }
+
+    // MARK: REST (generateContent)
+
+    private func rest(_ prompt: String, key: String) async -> String? {
+        guard let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent") else { return nil }
+        let turns: [[String: Any]] = lock.withLock { history } + [["role": "user", "parts": [["text": prompt]]]]
+        let body: [String: Any] = [
+            "systemInstruction": ["parts": [["text": instruction]]],
+            "contents": turns,
+            "generationConfig": ["temperature": 0.4, "maxOutputTokens": 400],
+        ]
+        var request = URLRequest(url: url, timeoutInterval: 30)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(key, forHTTPHeaderField: "x-goog-api-key")
+        guard let data = try? JSONSerialization.data(withJSONObject: body) else { return nil }
+        request.httpBody = data
+        guard let (reply, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: reply) as? [String: Any],
+              let parts = ((json["candidates"] as? [[String: Any]])?.first?["content"] as? [String: Any])?["parts"] as? [[String: Any]]
+        else { return nil }
+        let text = parts.compactMap { $0["text"] as? String }.joined().trimmingCharacters(in: .whitespacesAndNewlines)
+        remember(prompt, text)
+        return text.isEmpty ? nil : text
+    }
+
+    private func remember(_ prompt: String, _ reply: String) {
+        lock.withLock {
+            history.append(["role": "user", "parts": [["text": prompt]]])
+            history.append(["role": "model", "parts": [["text": reply]]])
+            if history.count > 12 { history.removeFirst(history.count - 12) }
+        }
+    }
+
+    // MARK: Live, text only
+
+    private func live(_ prompt: String) async -> String? {
+        do {
+            let socket = try await openLive()
+            let turn: [String: Any] = ["clientContent": ["turns": [["role": "user", "parts": [["text": prompt]]]], "turnComplete": true]]
+            let data = try JSONSerialization.data(withJSONObject: turn)
+            try await socket.send(.string(String(decoding: data, as: UTF8.self)))
+            var text = ""
+            while true {
+                let message = try await socket.receive()
+                guard let json = Self.json(message), let content = json["serverContent"] as? [String: Any] else { continue }
+                let parts = ((content["modelTurn"] as? [String: Any])?["parts"] as? [[String: Any]]) ?? []
+                text += parts.compactMap { $0["text"] as? String }.joined()
+                if content["turnComplete"] as? Bool == true { break }
+            }
+            let reply = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return reply.isEmpty ? nil : reply
+        } catch {
+            lock.withLock { socket = nil }
+            return nil
+        }
+    }
+
+    private func openLive() async throws -> URLSessionWebSocketTask {
+        if let open = lock.withLock({ socket }), open.state == .running { return open }
+        let url = try await GeminiSettings.liveURL(keeper: keeper, key: nil)
+        let task = URLSession.shared.webSocketTask(with: url)
+        task.resume()
+        let setup: [String: Any] = ["setup": [
+            "model": GeminiLive.model,
+            "generationConfig": ["responseModalities": ["TEXT"]],
+            "systemInstruction": ["parts": [["text": instruction]]],
+        ]]
+        let data = try JSONSerialization.data(withJSONObject: setup)
+        try await task.send(.string(String(decoding: data, as: UTF8.self)))
+        while true {
+            let message = try await task.receive()
+            if Self.json(message)?["setupComplete"] != nil { break }
+        }
+        lock.withLock { socket = task }
+        return task
+    }
+
+    private static func json(_ message: URLSessionWebSocketTask.Message) -> [String: Any]? {
+        let data: Data
+        switch message {
+        case .string(let text): data = Data(text.utf8)
+        case .data(let raw): data = raw
+        @unknown default: return nil
+        }
+        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    }
+}

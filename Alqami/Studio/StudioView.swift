@@ -182,6 +182,10 @@ struct ScanDetailView: View {
             ModelViewer(paused: showAR) { [scan] in scan.modelURL }
                 .frame(height: 380)
                 .clipShape(.rect(cornerRadius: Theme.cornerRadius))
+                .overlay(alignment: .bottomLeading) {
+                    ProvenanceBadge(provenance: .scan, method: settings.t("Apple Object Capture على هذا الجهاز", "Apple Object Capture on this device"))
+                        .padding(10)
+                }
             Button(settings.t("بحجمه الحقيقي", "Real size in AR"), systemImage: "arkit") { showAR = true }
                 .buttonStyle(.glassProminent)
             ShareLink(item: scan.modelURL) {

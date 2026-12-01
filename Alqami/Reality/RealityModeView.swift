@@ -195,7 +195,7 @@ private struct RealityContainer: UIViewRepresentable {
     let model: RealityModeModel
 
     func makeUIView(context: Context) -> ARView {
-        let view = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
+        let view = ARViewPool.take()
         model.start(in: view)
         return view
     }
@@ -203,6 +203,6 @@ private struct RealityContainer: UIViewRepresentable {
     func updateUIView(_ uiView: ARView, context: Context) {}
 
     static func dismantleUIView(_ uiView: ARView, coordinator: ()) {
-        uiView.session.pause()
+        ARViewPool.release(uiView)
     }
 }

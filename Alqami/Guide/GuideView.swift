@@ -40,7 +40,10 @@ enum Persona: String, CaseIterable, Identifiable {
         Answer in the language the visitor writes in (Arabic or English), in at most four short sentences, because \
         answers may be read aloud. Use the searchCollection tool for any object, manuscript or monument; never invent \
         dates, measurements or provenance. If the records don't say, say you don't know. Be respectful of religious \
-        heritage.
+        heritage. Never portray or speak as the Prophet, the Imams or al-Abbas, and never describe their faces. Never \
+        recite, quote or complete Qur'anic verses from memory; point to the manuscript or a printed mushaf instead. Never \
+        give religious rulings (fatwas); suggest asking a qualified scholar. If asked whether you are real, say you are \
+        an AI recreation.
         """
         switch self {
         case .alqami:
@@ -136,6 +139,7 @@ struct GuideChatView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(ArtifactStore.self) private var artifacts
     @Environment(MonumentStore.self) private var monuments
+    @Environment(GeminiSettings.self) private var gemini
     @State private var chat: GuideChat?
     @State private var draft = ""
     @State private var narrator = Narrator()
@@ -155,6 +159,9 @@ struct GuideChatView: View {
                         }
                         if chat?.thinking == true {
                             ProgressView().tint(Theme.gold)
+                        }
+                        if let label = chat?.routeLabel {
+                            Text(label).font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity)
                         }
                     }
                     .padding(Theme.Spacing.l)
@@ -188,7 +195,7 @@ struct GuideChatView: View {
         .fullScreenCover(isPresented: $showStage) { CharacterStageView(persona: persona) }
         .onAppear {
             if chat == nil {
-                chat = GuideChat(persona: persona, topic: topic, artifacts: artifacts, monuments: monuments, language: settings.language)
+                chat = GuideChat(persona: persona, topic: topic, artifacts: artifacts, monuments: monuments, language: settings.language, gemini: gemini)
             }
         }
         .onDisappear { narrator.stop() }
@@ -197,12 +204,19 @@ struct GuideChatView: View {
     private func bubble(_ line: GuideChat.Line) -> some View {
         HStack {
             if line.fromVisitor { Spacer(minLength: 40) }
-            Text(line.text)
-                .padding(Theme.Spacing.m)
-                .background(line.fromVisitor ? AnyShapeStyle(Theme.gold.opacity(0.25)) : AnyShapeStyle(Theme.card),
-                            in: .rect(cornerRadius: 18))
-                .textSelection(.enabled)
-                .onTapGesture { if !line.fromVisitor { narrator.speak(line.text, language: settings.language) } }
+            VStack(alignment: .leading, spacing: 6) {
+                Text(line.text)
+                    .textSelection(.enabled)
+                if !line.sources.isEmpty {
+                    Label(settings.t("من سجلات: ", "From the records of: ") + line.sources.joined(separator: " · "), systemImage: "books.vertical")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(Theme.Spacing.m)
+            .background(line.fromVisitor ? AnyShapeStyle(Theme.gold.opacity(0.25)) : AnyShapeStyle(Theme.card),
+                        in: .rect(cornerRadius: 18))
+            .onTapGesture { if !line.fromVisitor { narrator.speak(line.text, language: settings.language) } }
             if !line.fromVisitor { Spacer(minLength: 40) }
         }
     }
@@ -215,59 +229,58 @@ struct GuideChatView: View {
     }
 }
 
-/// A conversation with Apple's on-device language model (Apple Intelligence), grounded in the app's own records
-/// through a search tool. Nothing leaves the iPhone.
+/// A conversation with the guide or a character, routed to whatever can answer in the visitor's language:
+/// - Apple's on-device model (Apple Intelligence) where it supports the language — nothing leaves the iPhone;
+/// - Gemini for Arabic and the other languages Apple Intelligence doesn't speak yet (when it's set up);
+/// - with neither, or offline, the museum's own records, quoted directly.
+/// Every route answers from the app's records (the search tool, or records sent along with the question).
 @Observable
 final class GuideChat {
     struct Line: Identifiable {
         let id = UUID()
         let fromVisitor: Bool
         let text: String
+        /// The museum records the answer was drawn from.
+        var sources: [String] = []
     }
+
+    enum Route { case onDevice, gemini, records }
 
     private(set) var lines: [Line] = []
     private(set) var thinking = false
+    /// Kept for callers that show it; with the router there's always a route, so this stays nil.
     private(set) var unavailable: String?
+    private(set) var route: Route = .records
     @ObservationIgnored private var session: LanguageModelSession?
+    @ObservationIgnored private var gemini: GeminiText?
+    @ObservationIgnored private let search: CollectionSearch
     @ObservationIgnored private let language: AppLanguage
 
-    init(persona: Persona, topic: GuideTopic, artifacts: ArtifactStore, monuments: MonumentStore, language: AppLanguage) {
+    init(persona: Persona, topic: GuideTopic, artifacts: ArtifactStore, monuments: MonumentStore, language: AppLanguage,
+         gemini settings: GeminiSettings? = nil) {
         self.language = language
         let ar = language == .ar
-        switch SystemLanguageModel.default.availability {
-        case .available:
-            guard SystemLanguageModel.default.supportsLocale(language.locale) else {
-                unavailable = ar ? "Apple Intelligence على هذا الجهاز لا يدعم العربية بعد." : "Apple Intelligence on this device doesn't support this language yet."
-                return
-            }
-        case .unavailable(.deviceNotEligible):
-            unavailable = ar ? "هذا الجهاز لا يدعم Apple Intelligence." : "This device doesn't support Apple Intelligence."
-            return
-        case .unavailable(.appleIntelligenceNotEnabled):
-            unavailable = ar ? "فعّل Apple Intelligence من الإعدادات." : "Turn on Apple Intelligence in Settings."
-            return
-        case .unavailable(.modelNotReady):
-            unavailable = ar ? "ما زال النموذج يُنزَّل. حاول بعد دقائق." : "The model is still downloading. Try again in a few minutes."
-            return
-        case .unavailable:
-            unavailable = ar ? "المرشد غير متاح الآن." : "The guide isn't available right now."
-            return
-        }
+        search = CollectionSearch(artifacts: artifacts, monuments: monuments, language: language)
 
-        let search = CollectionSearch(artifacts: artifacts, monuments: monuments, language: language)
         var instructions = persona.instructions
         switch topic {
-        case .none:
-            break
-        case .artifact(let artifact):
-            instructions += "\n\nThe visitor is looking at this object:\n" + search.record(artifact)
-        case .monument(let monument):
-            instructions += "\n\nThe visitor is looking at this monument:\n" + search.record(monument)
+        case .none: break
+        case .artifact(let artifact): instructions += "\n\nThe visitor is looking at this object:\n" + search.record(artifact)
+        case .monument(let monument): instructions += "\n\nThe visitor is looking at this monument:\n" + search.record(monument)
         }
-        let prompt = instructions
-        session = LanguageModelSession(tools: [SearchCollectionTool(search: search)]) {
-            prompt
+
+        let model = SystemLanguageModel.default
+        if case .available = model.availability, model.supportsLocale(language.locale) {
+            let prompt = instructions
+            session = LanguageModelSession(tools: [SearchCollectionTool(search: search)]) { prompt }
+            route = .onDevice
+        } else if let settings, settings.isConfigured {
+            gemini = GeminiText(instruction: instructions, keeper: settings.keeperURL, key: Keychain.read("gemini.key"))
+            route = .gemini
+        } else {
+            route = .records
         }
+
         let greeting: String
         switch topic {
         case .artifact(let artifact): greeting = ar ? "اسألني عن «\(artifact.title.ar)»." : "Ask me about “\(artifact.title.text(.en))”."
@@ -277,16 +290,53 @@ final class GuideChat {
         lines.append(Line(fromVisitor: false, text: greeting))
     }
 
+    /// A line under the chat saying who answers, for honesty about where words come from.
+    var routeLabel: String {
+        let ar = language == .ar
+        switch route {
+        case .onDevice: return ar ? "يجيب Apple Intelligence على جهازك" : "Answered by Apple Intelligence on your device"
+        case .gemini: return ar ? "يجيب Gemini من سجلات المتحف" : "Answered by Gemini from the museum's records"
+        case .records: return ar ? "إجابات من سجلات المتحف مباشرة" : "Answers straight from the museum's records"
+        }
+    }
+
     func ask(_ question: String) async {
-        guard let session, !session.isResponding else { return }
+        guard !thinking else { return }
         lines.append(Line(fromVisitor: true, text: question))
         thinking = true
         defer { thinking = false }
-        do {
-            let reply = try await session.respond(to: question).content
-            lines.append(Line(fromVisitor: false, text: reply))
-        } catch {
-            lines.append(Line(fromVisitor: false, text: language == .ar ? "عذراً، لم أستطع الإجابة. جرّب صياغة أخرى." : "Sorry, I couldn't answer that. Try asking another way."))
+        switch route {
+        case .onDevice:
+            guard let session, !session.isResponding else { return }
+            do {
+                let reply = try await session.respond(to: question).content
+                lines.append(Line(fromVisitor: false, text: reply, sources: search.takeSources()))
+            } catch {
+                answerFromRecords(question)
+            }
+        case .gemini:
+            // Retrieval first: the records that match go with the question, so Gemini answers from them.
+            let records = search.find(question)
+            let sources = search.takeSources()
+            let prompt = "Museum records (answer only from these, and the record you were given):\n\(records)\n\nVisitor's question: \(question)"
+            if let reply = await gemini?.ask(prompt), !reply.isEmpty {
+                lines.append(Line(fromVisitor: false, text: reply, sources: sources))
+            } else {
+                answerFromRecords(question)
+            }
+        case .records:
+            answerFromRecords(question)
+        }
+    }
+
+    /// No AI: the closest record, quoted. Always true, if less conversational.
+    private func answerFromRecords(_ question: String) {
+        let ar = language == .ar
+        if let best = search.bestRecord(question) {
+            let reply = (ar ? "حسب سجلات المتحف، «\(best.0)»: " : "From the museum's records, “\(best.0)”: ") + best.1
+            lines.append(Line(fromVisitor: false, text: reply, sources: [best.0]))
+        } else {
+            lines.append(Line(fromVisitor: false, text: ar ? "لا أجد هذا في سجلات المتحف. جرّب اسم قطعة أو معلم." : "I can't find that in the museum's records. Try the name of an object or a monument."))
         }
     }
 }
@@ -303,13 +353,40 @@ final class CollectionSearch {
         self.language = language
     }
 
+    /// Titles of the records the last answer looked up, shown under it.
+    private var sources: [String] = []
+
+    func takeSources() -> [String] {
+        var seen = Set<String>()
+        let unique = sources.filter { seen.insert($0).inserted }
+        sources = []
+        return Array(unique.prefix(5))
+    }
+
     func find(_ query: String) -> String {
-        let objects = artifacts.search(query, category: nil, favorites: nil).prefix(4).map(record)
+        let foundArtifacts = artifacts.search(query, category: nil, favorites: nil).prefix(4)
+        let objects = foundArtifacts.map(record)
         let needle = ArtifactStore.fold(query)
-        let places = monuments.monuments.filter { ArtifactStore.fold($0.name(.ar) + " " + $0.name(.en)).contains(needle) }
-            .prefix(3).map(record)
+        let foundMonuments = monuments.monuments.filter { ArtifactStore.fold($0.name(.ar) + " " + $0.name(.en)).contains(needle) }.prefix(3)
+        let places = foundMonuments.map(record)
+        sources += foundArtifacts.map { $0.title.text(language) } + foundMonuments.map { $0.name(language) }
         let all = objects + places
         return all.isEmpty ? "No matching records." : all.joined(separator: "\n---\n")
+    }
+
+    /// The single closest record, as a title and a short text, for answers without an AI.
+    func bestRecord(_ query: String) -> (String, String)? {
+        let words = query.split(separator: " ").map(String.init).filter { $0.count > 2 }
+        for term in [query] + words {
+            if let artifact = artifacts.search(term, category: nil, favorites: nil).first {
+                return (artifact.title.text(language), String(artifact.description.text(language).prefix(420)))
+            }
+            let needle = ArtifactStore.fold(term)
+            if let monument = monuments.monuments.first(where: { ArtifactStore.fold($0.name(.ar) + " " + $0.name(.en)).contains(needle) }) {
+                return (monument.name(language), monument.summary(language) ?? "")
+            }
+        }
+        return nil
     }
 
     func record(_ artifact: Artifact) -> String {

@@ -119,6 +119,10 @@ struct MonumentDetailView: View {
                 ModelViewer(paused: showAR || showReality) { try await store.localModel(monument) }
                     .frame(height: 260)
                     .clipShape(.rect(cornerRadius: Theme.cornerRadius))
+                    .overlay(alignment: .bottomLeading) {
+                        ProvenanceBadge(provenance: .of(monument), source: monument.photoURL, method: monument.generator)
+                            .padding(10)
+                    }
 
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                     if monument.isWorldHeritage {

@@ -20,14 +20,11 @@ struct ArtifactDetailView: View {
                     .frame(height: 360)
                     .clipShape(.rect(cornerRadius: Theme.cornerRadius))
                     .overlay(alignment: .bottomLeading) {
-                        if artifact.isAIReconstruction {
-                            Label(settings.t("نموذج معاد بناؤه بالذكاء الاصطناعي من صورة واحدة", "AI reconstruction from one photo"),
-                                  systemImage: "sparkles")
-                                .font(.caption2)
-                                .padding(8)
-                                .glassEffect(.regular, in: .capsule)
-                                .padding(10)
-                        }
+                        ProvenanceBadge(provenance: .of(artifact), source: artifact.canonicalURL,
+                                        method: artifact.id.hasPrefix("ANE-")
+                                            ? settings.t("ذكاء اصطناعي (TripoSR) من صور المتحف، مع نقش بارز منحوت", "AI (TripoSR) from the museum's photographs, with sculpted relief")
+                                            : artifact.isAIReconstruction ? settings.t("ذكاء اصطناعي من صورة المتحف للقطعة", "AI from the museum's photograph of the object") : nil)
+                            .padding(10)
                     }
                     .overlay(alignment: .topTrailing) {
                         GlassIconButton(systemImage: "arrow.up.left.and.arrow.down.right", label: settings.t("ملء الشاشة", "Full screen")) {
