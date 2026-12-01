@@ -82,6 +82,9 @@ struct MuseumLensView: View {
     @Environment(ArtifactStore.self) private var artifacts
     @Environment(MonumentStore.self) private var monuments
     @State private var model: MuseumLensModel?
+    /// Seconds looking with nothing recognised; after a while the number keypad is offered.
+    @State private var searching = 0
+    @State private var numberPad = false
 
     var body: some View {
         ZStack {
@@ -108,13 +111,29 @@ struct MuseumLensView: View {
         .sheet(isPresented: Binding(get: { model?.opened != nil }, set: { if !$0 { model?.opened = nil } })) {
             if let key = model?.opened { LensResultSheet(key: key) }
         }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                if model?.guess == nil, model?.status == .looking { searching += 1 } else { searching = 0 }
+            }
+        }
+        .sheet(isPresented: $numberPad) {
+            NavigationStack { NumberLookupView { artifact in model?.opened = LensKey.artifact(artifact.id) } }
+        }
         .statusBarHidden()
     }
 
     private var header: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(settings.t("عدسة المتحف", "Museum Lens")).font(.headline)
+                HStack(spacing: 6) {
+                    Text(settings.t("عدسة المتحف", "Museum Lens")).font(.headline)
+                    // Honest about what it is: recognition can be wrong (as Louvre Abu Dhabi labels its Art Scan).
+                    Text(settings.t("تجريبي", "Beta"))
+                        .font(.caption2.weight(.bold))
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Theme.gold.opacity(0.25), in: .capsule)
+                }
                 Text(statusText).font(.caption).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -151,8 +170,21 @@ struct MuseumLensView: View {
                     .buttonStyle(.plain)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
+                if searching >= 8, model.shown.isEmpty {
+                    Button {
+                        numberPad = true
+                    } label: {
+                        Label(settings.t("لا تتعرف العدسة عليها؟ اكتب رقم البطاقة أو امسح رمز QR", "Not recognised? Type the label's number, or scan its QR code"),
+                              systemImage: "number.square")
+                            .font(.footnote)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .glassPanel()
+                    }
+                    .buttonStyle(.plain)
+                    .transition(.opacity)
+                }
                 HStack {
-                    Text(settings.t("اضغط على بطاقة لفتحها.", "Tap a card to open it."))
+                    Text(settings.t("اضغط على بطاقة لفتحها. القطع التي عليها ⌖ في المتحف تتعرف عليها العدسة.", "Tap a card to open it. Objects marked ⌖ in the Museum tab are the ones the Lens knows."))
                         .font(.footnote)
                     Spacer()
                     if !model.shown.isEmpty {

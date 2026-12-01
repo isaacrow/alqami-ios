@@ -130,7 +130,20 @@ struct ToursView: View {
     @Environment(MonumentStore.self) private var monuments
 
     var body: some View {
-        List(TourCatalog.tours(artifacts: artifacts, monuments: monuments)) { tour in
+        List {
+            Section {
+                NavigationLink { VisitPlannerView() } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(settings.t("خطّط لزيارتي", "Plan my visit")).font(.headline)
+                            Text(settings.t("جولة على قدر وقتك واهتماماتك", "A tour for your time and interests")).font(.caption).foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: "wand.and.stars").foregroundStyle(Theme.gold)
+                    }
+                }
+            }
+            ForEach(TourCatalog.tours(artifacts: artifacts, monuments: monuments)) { tour in
             NavigationLink {
                 TourPlayerView(tour: tour)
             } label: {
@@ -146,6 +159,7 @@ struct ToursView: View {
                         Text(settings.t("\(tour.stops.count) محطات", "\(tour.stops.count) stops")).font(.caption2).foregroundStyle(Theme.gold)
                     }
                 }
+            }
             }
         }
         .scrollContentBackground(.hidden)

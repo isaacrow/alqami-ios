@@ -1,3 +1,4 @@
+import CoreSpotlight
 import SwiftUI
 
 /// علقمي · Alqami — an Iraqi heritage museum in AR.
@@ -30,6 +31,7 @@ struct AlqamiApp: App {
                 .preferredColorScheme(.dark)
                 .tint(Theme.gold)
                 .task { await artifacts.loadModelManifest() }
+                .task { SpotlightIndex.update(artifacts: artifacts.artifacts, monuments: monuments.monuments) }
         }
     }
 }
@@ -52,6 +54,10 @@ struct RootView: View {
             .animation(.easeInOut(duration: 0.6), value: kiosk.attract)
             // alqami://artifact/<id> and alqami://monument/<QID>: from the AR site, AR Quick Look's button, or a QR.
             .onOpenURL { url in linked = CodeResolver.key(for: url.absoluteString, artifacts: artifacts, monuments: monuments) }
+            // A record opened from iPhone Search.
+            .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                linked = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String
+            }
             .sheet(isPresented: Binding(get: { linked != nil }, set: { if !$0 { linked = nil } })) {
                 if let linked { LensResultSheet(key: linked) }
             }

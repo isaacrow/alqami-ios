@@ -163,6 +163,7 @@ struct ArtifactDetailView: View {
             ("square.stack.3d.up", artifact.material?.text(settings.language) ?? ""),
             ("ruler", artifact.realSizeMeters.map { settings.t("\(Int(($0 * 100).rounded())) سم", "\(Int(($0 * 100).rounded())) cm") } ?? ""),
             ("number", artifact.itemCode),
+            ("viewfinder", store.lensReady.contains(artifact.id) ? settings.t("تتعرف عليها العدسة", "Lens ✓") : ""),
         ].filter { !$0.1.isEmpty }
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: Theme.Spacing.s) {

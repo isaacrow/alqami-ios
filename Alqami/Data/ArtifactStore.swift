@@ -15,6 +15,8 @@ final class ArtifactStore {
     let artifacts: [Artifact]
     let categories: [(id: String, label: LocalizedText)]
     private(set) var published: [String: PublishedModel] = [:]
+    /// Artifacts the Museum Lens can recognise by camera (in Alqami 8's DINOv2 index), for the "Lens ✓" badge.
+    let lensReady: Set<String>
     private(set) var manifestLoaded = false
 
     init(bundle: Bundle = .main) {
@@ -28,6 +30,7 @@ final class ArtifactStore {
             list = []
         }
         artifacts = list
+        lensReady = Self.lensKeys(for: list, bundle: bundle)
         var seen = Set<String>()
         categories = list.compactMap { artifact in
             guard seen.insert(artifact.category).inserted else { return nil }
@@ -46,6 +49,19 @@ final class ArtifactStore {
     ]
 
     func artifact(id: String) -> Artifact? { artifacts.first { $0.id == id } }
+
+    private struct IndexKeys: Decodable {
+        struct Entry: Decodable { let key: String }
+        let entries: [Entry]
+    }
+
+    private static func lensKeys(for list: [Artifact], bundle: Bundle) -> Set<String> {
+        guard let url = bundle.url(forResource: "recognition-dinov2s", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let index = try? JSONDecoder().decode(IndexKeys.self, from: data) else { return [] }
+        let keys = Set(index.entries.map(\.key))
+        return Set(list.filter { keys.contains($0.itemCode) || keys.contains("artifact:\($0.id)") }.map(\.id))
+    }
 
     func search(_ query: String, category: String?, favorites: Set<String>?) -> [Artifact] {
         let needle = Self.fold(query)

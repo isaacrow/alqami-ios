@@ -136,6 +136,7 @@ struct CatalogView: View {
 struct ArtifactCard: View {
     let artifact: Artifact
     @Environment(AppSettings.self) private var settings
+    @Environment(ArtifactStore.self) private var store
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
@@ -146,6 +147,17 @@ struct ArtifactCard: View {
                 .overlay(alignment: .topTrailing) {
                     if settings.isFavorite(artifact.id) {
                         Image(systemName: "heart.fill").foregroundStyle(Theme.gold).padding(8)
+                    }
+                }
+                .overlay(alignment: .topLeading) {
+                    if store.lensReady.contains(artifact.id) {
+                        Image(systemName: "viewfinder")
+                            .font(.caption2.weight(.bold))
+                            .padding(5)
+                            .background(.black.opacity(0.55), in: .circle)
+                            .foregroundStyle(Theme.gold)
+                            .padding(6)
+                            .accessibilityLabel(settings.t("تتعرف عليها العدسة", "The Lens recognises it"))
                     }
                 }
             Text(artifact.title.text(settings.language))
