@@ -11,6 +11,9 @@ struct CatalogView: View {
     @State private var numberPad = false
     @State private var myVisit = false
     @State private var library = false
+    @State private var museumMap = false
+    @State private var quests = false
+    @State private var pilgrim = false
     @State private var tagged: String?
     @State private var nfc = NFCLabelReader()
     @Environment(MonumentStore.self) private var monuments
@@ -42,6 +45,9 @@ struct CatalogView: View {
             .navigationDestination(for: Artifact.self) { ArtifactDetailView(artifact: $0) }
             .navigationDestination(isPresented: $myVisit) { MyVisitView() }
             .navigationDestination(isPresented: $library) { MoonLibraryView() }
+            .navigationDestination(isPresented: $museumMap) { FloorPlanView() }
+            .navigationDestination(isPresented: $quests) { QuestsView() }
+            .navigationDestination(isPresented: $pilgrim) { PilgrimHelpView() }
             .sheet(isPresented: $numberPad) {
                 NavigationStack { NumberLookupView { artifact in path.append(artifact) } }
                     .presentationDetents([.large])
@@ -58,6 +64,7 @@ struct CatalogView: View {
                 ToolbarItem(placement: .principal) { AlqamiLogo(height: 26) }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
+                        Button(settings.t("خريطة المتحف", "Museum map"), systemImage: "map") { museumMap = true }
                         Button(settings.t("رقم القطعة", "Object number"), systemImage: "number") { numberPad = true }
                         if NFCLabelReader.isAvailable {
                             Button(settings.t("المس بطاقة NFC", "Tap an NFC label"), systemImage: "wave.3.right") {
@@ -66,6 +73,8 @@ struct CatalogView: View {
                             }
                         }
                         Button(settings.t("زيارتي", "My visit"), systemImage: "figure.walk") { myVisit = true }
+                        Button(settings.t("مهمات للعائلة", "Family quests"), systemImage: "star.circle") { quests = true }
+                        Button(settings.t("مساعدة الزائر", "Pilgrim help"), systemImage: "person.text.rectangle") { pilgrim = true }
                         Button(settings.t("المكتبة · قمر", "Library · Moon"), systemImage: "books.vertical") { library = true }
                     } label: {
                         Image(systemName: "ellipsis.circle")

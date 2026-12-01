@@ -32,7 +32,17 @@ final class AppSettings {
     /// Objects opened on this visit (today), for the My Visit card.
     private(set) var visited: [String] = UserDefaults.standard.stringArray(forKey: "visited.\(AppSettings.today)") ?? []
 
+    /// Every object ever found (opened or recognised), for the family quests.
+    private(set) var collected: [String] = UserDefaults.standard.stringArray(forKey: "collected") ?? []
+
+    func collect(_ id: String) {
+        guard !collected.contains(id) else { return }
+        collected.append(id)
+        UserDefaults.standard.set(collected, forKey: "collected")
+    }
+
     func markVisited(_ id: String) {
+        collect(id)
         guard !visited.contains(id) else { return }
         visited.append(id)
         UserDefaults.standard.set(visited, forKey: "visited.\(Self.today)")

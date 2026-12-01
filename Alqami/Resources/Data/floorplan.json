@@ -1,0 +1,38 @@
+{
+  "note": "SAMPLE LAYOUT. Replace with the Al-Kafeel Museum's real floor plan: sizes in metres from the floor's top-left corner; kind is gallery, prayer, ablution, wc, exit, entrance, info, cafe, shop or rest; a gallery's objects are those whose id starts with one of its prefixes.",
+  "isSample": true,
+  "floors": [
+    {
+      "id": "ground",
+      "name": { "ar": "الطابق الأرضي", "en": "Ground floor" },
+      "width": 60, "height": 40,
+      "rooms": [
+        { "id": "entrance", "kind": "entrance", "name": { "ar": "المدخل", "en": "Entrance" }, "x": 26, "y": 34, "w": 8, "h": 6 },
+        { "id": "info", "kind": "info", "name": { "ar": "الاستعلامات", "en": "Information" }, "x": 20, "y": 34, "w": 6, "h": 6 },
+        { "id": "weapons", "kind": "gallery", "name": { "ar": "قاعة الأسلحة", "en": "Arms gallery" }, "x": 0, "y": 0, "w": 22, "h": 18, "prefixes": ["KFL-SWD", "KFL-ARM", "KFL-GUN"] },
+        { "id": "textiles", "kind": "gallery", "name": { "ar": "قاعة المنسوجات والرايات", "en": "Textiles and banners" }, "x": 22, "y": 0, "w": 18, "h": 18, "prefixes": ["KFL-TXT", "KFL-FIN", "KFL-KUF"] },
+        { "id": "metal", "kind": "gallery", "name": { "ar": "قاعة المعادن والشمعدانات", "en": "Metalwork and candlesticks" }, "x": 40, "y": 0, "w": 20, "h": 18, "prefixes": ["KFL-MTL", "KFL-CND", "KFL-KSH", "KFL-CST", "KFL-VAS", "KFL-LNT"] },
+        { "id": "treasury", "kind": "gallery", "name": { "ar": "قاعة النفائس", "en": "Treasury" }, "x": 0, "y": 18, "w": 20, "h": 16, "prefixes": ["KFL-JWL", "KFL-CON", "KFL-STP", "KFL-MDL", "KFL-CLK", "KFL-GLS", "KFL-LCK", "KFL-MSC"] },
+        { "id": "shrine", "kind": "gallery", "name": { "ar": "قاعة أجزاء الضريح", "en": "Parts of the shrine" }, "x": 40, "y": 18, "w": 20, "h": 16, "prefixes": ["KFL-SHR", "KFL-DOR", "KFL-ZYR", "KFL-QHL", "KFL-QRB", "KFL-SCP", "KFL-PNT"] },
+        { "id": "hall", "kind": "rest", "name": { "ar": "البهو", "en": "Main hall" }, "x": 20, "y": 18, "w": 20, "h": 16 },
+        { "id": "wc", "kind": "wc", "name": { "ar": "دورات المياه", "en": "Toilets" }, "x": 0, "y": 34, "w": 8, "h": 6 },
+        { "id": "ablution", "kind": "ablution", "name": { "ar": "الوضوء", "en": "Ablution" }, "x": 8, "y": 34, "w": 6, "h": 6 },
+        { "id": "exit-east", "kind": "exit", "name": { "ar": "مخرج", "en": "Exit" }, "x": 54, "y": 34, "w": 6, "h": 6 }
+      ]
+    },
+    {
+      "id": "first",
+      "name": { "ar": "الطابق الأول", "en": "First floor" },
+      "width": 60, "height": 40,
+      "rooms": [
+        { "id": "manuscripts", "kind": "gallery", "name": { "ar": "قاعة المخطوطات والمصاحف", "en": "Manuscripts and Qurans" }, "x": 0, "y": 0, "w": 30, "h": 20, "prefixes": ["KFL-MSS", "ALQ-MSS", "ALQ-QUR", "ALQ-MS", "ALQ-MSH"] },
+        { "id": "ane", "kind": "gallery", "name": { "ar": "روائع الشرق الأدنى القديم", "en": "Ancient Near East" }, "x": 30, "y": 0, "w": 30, "h": 20, "prefixes": ["ANE-", "ALQ-TAB", "ALQ-STL", "ALQ-MAP", "ALQ-BWL"] },
+        { "id": "islamic", "kind": "gallery", "name": { "ar": "الفنون الإسلامية", "en": "Islamic art" }, "x": 0, "y": 20, "w": 24, "h": 14, "prefixes": ["ALQ-HLM", "ALQ-SWD", "ALQ-MHR", "ALQ-SHR"] },
+        { "id": "prayer", "kind": "prayer", "name": { "ar": "المصلّى", "en": "Prayer room" }, "x": 24, "y": 20, "w": 14, "h": 14 },
+        { "id": "cafe", "kind": "cafe", "name": { "ar": "استراحة", "en": "Rest area" }, "x": 38, "y": 20, "w": 12, "h": 14 },
+        { "id": "shop", "kind": "shop", "name": { "ar": "متجر الهدايا", "en": "Gift shop" }, "x": 50, "y": 20, "w": 10, "h": 14 },
+        { "id": "stairs", "kind": "exit", "name": { "ar": "الدرج والمصعد", "en": "Stairs and lift" }, "x": 0, "y": 34, "w": 10, "h": 6 }
+      ]
+    }
+  ]
+}

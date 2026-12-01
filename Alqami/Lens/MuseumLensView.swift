@@ -101,6 +101,10 @@ struct MuseumLensView: View {
             }
         }
         .onDisappear { model?.stop() }
+        // Objects the Lens finds count for the family quests.
+        .onChange(of: model?.shown ?? []) { _, shown in
+            for key in shown { if let parsed = LensKey.parse(key), parsed.kind == "artifact" { settings.collect(parsed.id) } }
+        }
         .sheet(isPresented: Binding(get: { model?.opened != nil }, set: { if !$0 { model?.opened = nil } })) {
             if let key = model?.opened { LensResultSheet(key: key) }
         }

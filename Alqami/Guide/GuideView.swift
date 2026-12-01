@@ -105,6 +105,9 @@ struct GuideView: View {
                     NavigationLink { PrayerView() } label: {
                         Label(settings.t("مواقيت الصلاة والقبلة", "Prayer times and Qibla"), systemImage: "moon.stars")
                     }
+                    NavigationLink { PilgrimHelpView() } label: {
+                        Label(settings.t("مساعدة الزائر: مكاني وبطاقتي", "Pilgrim help: my spot and my card"), systemImage: "person.text.rectangle")
+                    }
                 }
 
                 Section(settings.t("محادثة نصية", "Chat")) {
