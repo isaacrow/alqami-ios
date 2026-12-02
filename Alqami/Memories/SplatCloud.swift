@@ -70,7 +70,7 @@ nonisolated struct SplatCloud: Sendable {
                 u += (random.next() - 0.5) / Float(width) * 0.7
                 v += (random.next() - 0.5) / Float(height) * 0.7
                 let sky = d >= 30
-                add(u: u, v: v, d: d, color: color(index), size: sky ? 1.5 : 1.25)
+                add(u: u, v: v, d: d, color: color(index), size: sky ? 1.8 : 1.5)
             }
         }
 
@@ -163,10 +163,11 @@ enum SplatRenderer {
             let px = i % atlasWidth, py = i / atlasWidth
             let color = cloud.colors[i]
             let p = (py * atlasWidth + px) * 4
-            pixels[p] = encode(color.x)
-            pixels[p + 1] = encode(color.y)
-            pixels[p + 2] = encode(color.z)
-            pixels[p + 3] = UInt8(max(0, min(1, color.w)) * 255)
+            let alpha = max(0, min(1, color.w))
+            pixels[p] = UInt8((Float(encode(color.x)) * alpha).rounded())
+            pixels[p + 1] = UInt8((Float(encode(color.y)) * alpha).rounded())
+            pixels[p + 2] = UInt8((Float(encode(color.z)) * alpha).rounded())
+            pixels[p + 3] = UInt8(alpha * 255)
             let packed = max(1, (cloud.radii[i] * 10_000).rounded()) + min(max(cloud.delays[i], 0), 0.6)
             let base = UInt32(vertices.count)
             for corner in corners {
@@ -177,7 +178,7 @@ enum SplatRenderer {
         guard let provider = CGDataProvider(data: Data(pixels) as CFData),
               let atlas = CGImage(width: atlasWidth, height: rows, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: atlasWidth * 4,
                                   space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
+                                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
                                   provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
         else { throw CocoaError(.fileReadCorruptFile) }
         let texture = try TextureResource.generate(from: atlas, options: .init(semantic: .color, mipmapsMode: .none))

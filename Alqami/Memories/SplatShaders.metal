@@ -63,12 +63,15 @@ void splatSurface(realitykit::surface_parameters params)
     constexpr sampler nearest(filter::nearest, address::clamp_to_edge);
     half4 color = atlas.sample(nearest, float2((x + 0.5) / width, (y + 0.5) / height));
 
-    // A Gaussian falloff drawn by dithering: no sorting needed, and the edges crumble softly like the reels.
-    float keep = exp(-2.4 * r2) * float(color.a);
+    // Solid in the middle; only a thin rim is dithered, so the scene reads as a solid surface, not a flicker.
+    float rim = smoothstep(0.6, 1.0, r2);
+    float keep = (1.0 - rim) * float(color.a);
     float noise = splatHash(corner * 23.0 + float2(index * 0.0137, index * 0.0071));
-    if (keep < noise * 0.92 + 0.04) {
+    if (keep < noise) {
         discard_fragment();
         return;
     }
+    // Unlit: written as both base and emissive colour, whichever the unlit model shows.
     params.surface().set_base_color(color.rgb);
+    params.surface().set_emissive_color(color.rgb);
 }
