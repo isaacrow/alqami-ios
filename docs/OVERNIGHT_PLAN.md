@@ -39,7 +39,7 @@ Final build, an updated README feature list, and the .ipa.
 - Phase 2 done: Compare photo and model (`Museum/CompareView.swift`).
 - Phase 3 was already in the Lens (the 3D model stands on QR labels).
 - Phase 4 done: Take me there in AR (`Museum/WayfindingARView.swift`); needs the real plan's `northDegrees`.
-- Phase 5 done: Pose like the statue, Mend the piece, My cards. The physics jar puzzle is not built.
+- Phase 5 done: Pose like the statue, Mend the piece, My cards, Rebuild the jar (physics).
 - Phase 6 done: Easy read; sensory notes on the map (sample data on the sample plan).
 - Phase 7 done: README.
 - Extra: Siri and Shortcuts ("Ask Alqami about…"); Touch to feel (haptic shape from depth).
