@@ -10,6 +10,8 @@ nonisolated struct FloorPlan: Decodable, Sendable {
         let width: Double
         let height: Double
         let rooms: [Room]
+        /// Compass direction of the plan's top edge, in degrees clockwise from north (for AR wayfinding).
+        let northDegrees: Double?
     }
 
     struct Room: Decodable, Sendable, Identifiable, Hashable {
@@ -98,7 +100,7 @@ struct FloorPlanView: View {
         .navigationTitle(settings.t("خريطة المتحف", "Museum map"))
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $selected) { room in
-            NavigationStack { RoomSheet(room: room) }
+            NavigationStack { RoomSheet(room: room, floor: plan?.floors[min(floorIndex, max((plan?.floors.count ?? 1) - 1, 0))]) }
                 .presentationDetents([.medium, .large])
         }
     }
@@ -182,6 +184,8 @@ struct FloorPlanView: View {
 /// A room: a gallery's objects, or what a facility is.
 private struct RoomSheet: View {
     let room: FloorPlan.Room
+    let floor: FloorPlan.Floor?
+    @State private var guiding = false
     @Environment(AppSettings.self) private var settings
     @Environment(ArtifactStore.self) private var artifacts
 
@@ -196,6 +200,17 @@ private struct RoomSheet: View {
                 Label(room.name.text(settings.language), systemImage: room.systemImage)
                     .font(.title2.weight(.bold))
                     .foregroundStyle(room.color)
+                if floor != nil {
+                    Button { guiding = true } label: {
+                        Label(settings.t("خذني إلى هناك بالواقع المعزز", "Take me there in AR"), systemImage: "location.north.line.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.large)
+                    .fullScreenCover(isPresented: $guiding) {
+                        if let floor { WayfindingARView(floor: floor, destination: room) }
+                    }
+                }
                 if room.kind == "gallery" {
                     Text(settings.t("\(objects.count) قطعة", "\(objects.count) objects")).foregroundStyle(.secondary)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: Theme.Spacing.m)], spacing: Theme.Spacing.m) {

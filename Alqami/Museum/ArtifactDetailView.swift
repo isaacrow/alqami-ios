@@ -11,6 +11,7 @@ struct ArtifactDetailView: View {
     /// alive under the AR screen leaves its camera black.
     @State private var viewerOff = false
     @State private var openedAt = Date()
+    @State private var comparing = false
     @State private var askGuide = false
     @State private var speech = Narrator()
     /// Apple Intelligence writes a short spoken introduction from the record; else the record is read.
@@ -40,7 +41,7 @@ struct ArtifactDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-                ModelViewer(paused: viewerOff || showAR || fullScreen3D) { try await store.localModel(for: artifact) }
+                ModelViewer(paused: viewerOff || showAR || fullScreen3D || comparing) { try await store.localModel(for: artifact) }
                     .frame(height: 360)
                     .clipShape(.rect(cornerRadius: Theme.cornerRadius))
                     .overlay(alignment: .bottomLeading) {
@@ -159,6 +160,7 @@ struct ArtifactDetailView: View {
             LifeSizeARView(item: placeable)
         }
         .fullScreenCover(isPresented: $reading) { ManuscriptReaderView(artifact: artifact) }
+        .fullScreenCover(isPresented: $comparing) { CompareView(artifact: artifact) }
         .fullScreenCover(isPresented: $photo) {
             LiveTextPhotoView(url: artifact.pageImageURL, title: artifact.title.text(settings.language))
         }
@@ -186,7 +188,7 @@ struct ArtifactDetailView: View {
         }
         .onDisappear {
             // Not while an AR or reader screen covers this page: that's still time spent with the object.
-            guard !showAR, !reading, !fullScreen3D, !photo else { return }
+            guard !showAR, !reading, !fullScreen3D, !photo, !comparing else { return }
             DwellLog.record(artifact.id, seconds: Date().timeIntervalSince(openedAt))
         }
     }
@@ -280,6 +282,14 @@ struct ArtifactDetailView: View {
             }
             .buttonStyle(.glass)
             .controlSize(.large)
+            if artifact.imageURL != nil {
+                Button { comparing = true } label: {
+                    Label(settings.t("قارن الصورة بالنموذج", "Compare photo and model"), systemImage: "rectangle.split.2x1")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glass)
+                .controlSize(.large)
+            }
         }
         .lineLimit(1)
         .minimumScaleFactor(0.8)
