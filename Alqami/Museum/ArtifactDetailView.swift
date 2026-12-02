@@ -12,6 +12,7 @@ struct ArtifactDetailView: View {
     @State private var viewerOff = false
     @State private var openedAt = Date()
     @State private var comparing = false
+    @State private var touching = false
     @State private var askGuide = false
     @State private var speech = Narrator()
     /// Apple Intelligence writes a short spoken introduction from the record; else the record is read.
@@ -159,6 +160,7 @@ struct ArtifactDetailView: View {
         }
         .fullScreenCover(isPresented: $reading) { ManuscriptReaderView(artifact: artifact) }
         .fullScreenCover(isPresented: $comparing) { CompareView(artifact: artifact) }
+        .fullScreenCover(isPresented: $touching) { TouchExploreView(artifact: artifact) }
         .fullScreenCover(isPresented: $photo) {
             LiveTextPhotoView(url: artifact.pageImageURL, title: artifact.title.text(settings.language))
         }
@@ -186,7 +188,7 @@ struct ArtifactDetailView: View {
         }
         .onDisappear {
             // Not while an AR or reader screen covers this page: that's still time spent with the object.
-            guard !showAR, !reading, !fullScreen3D, !photo, !comparing else { return }
+            guard !showAR, !reading, !fullScreen3D, !photo, !comparing, !touching else { return }
             DwellLog.record(artifact.id, seconds: Date().timeIntervalSince(openedAt))
         }
     }
@@ -281,9 +283,14 @@ struct ArtifactDetailView: View {
             .buttonStyle(.glass)
             .controlSize(.large)
             if artifact.imageURL != nil {
-                Button { comparing = true } label: {
-                    Label(settings.t("قارن الصورة بالنموذج", "Compare photo and model"), systemImage: "rectangle.split.2x1")
-                        .frame(maxWidth: .infinity)
+                HStack(spacing: Theme.Spacing.s) {
+                    Button { comparing = true } label: {
+                        Label(settings.t("قارن", "Compare"), systemImage: "rectangle.split.2x1").frame(maxWidth: .infinity)
+                    }
+                    .accessibilityLabel(settings.t("قارن الصورة بالنموذج", "Compare photo and model"))
+                    Button { touching = true } label: {
+                        Label(settings.t("المس لتحسّ", "Touch to feel"), systemImage: "hand.point.up.braille").frame(maxWidth: .infinity)
+                    }
                 }
                 .buttonStyle(.glass)
                 .controlSize(.large)
