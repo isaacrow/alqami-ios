@@ -55,6 +55,8 @@ final class MuseumLensModel {
     @ObservationIgnored private var config: ARWorldTrackingConfiguration?
     @ObservationIgnored private let delegate = LensSessionDelegate(index: MuseumLensModel.index)
     @ObservationIgnored private var cards: [String: AnchorEntity] = [:]
+    /// Guesses the visitor said were wrong.
+    @ObservationIgnored private var rejected: Set<String> = []
     @ObservationIgnored private var lookedUpISBNs: Set<String> = []
 
     init(artifacts: ArtifactStore, monuments: MonumentStore, language: AppLanguage) {
@@ -170,7 +172,20 @@ final class MuseumLensModel {
 
     // MARK: Results
 
+    /// "No, it isn't": that guess is hidden for the rest of the visit, and counted for staff.
+    func reject(_ key: String) {
+        rejected.insert(key)
+        guess = nil
+        if let anchor = cards.removeValue(forKey: key) { anchor.removeFromParent() }
+        shown.removeAll { $0 == key }
+        DwellLog.count("lens.wrong")
+    }
+
     private func handle(_ match: FeaturePrintIndex.Match?) {
+        if let match, rejected.contains(match.key) {
+            guess = nil
+            return
+        }
         guard match != guess else { return }
         guess = match
         guard let match, cards[match.key] == nil, let view else { return }

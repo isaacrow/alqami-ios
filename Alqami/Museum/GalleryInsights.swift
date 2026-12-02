@@ -150,6 +150,8 @@ struct GalleryInsightsView: View {
                 let counts = DwellLog.counts
                 LabeledContent(settings.t("بحث لم تتعرف فيه العدسة على شيء", "Lens searches with no match"), value: "\(counts["lens.miss"] ?? 0)")
                 LabeledContent(settings.t("فتح شاشات الواقع المعزز", "AR screens opened"), value: "\(counts["ar.open"] ?? 0)")
+                LabeledContent(settings.t("تعرّف صحيح / خاطئ (حسب الزوار)", "Recognitions confirmed / rejected by visitors"),
+                               value: "\(counts["lens.right"] ?? 0) / \(counts["lens.wrong"] ?? 0)")
                 LabeledContent(settings.t("جلسات بالعربية / بالإنجليزية", "Sessions in Arabic / English"),
                                value: "\(counts["lang.ar"] ?? 0) / \(counts["lang.en"] ?? 0)")
                 let ratings = (1...5).map { counts["rating.\($0)"] ?? 0 }

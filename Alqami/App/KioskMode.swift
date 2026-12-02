@@ -182,9 +182,15 @@ struct KioskSetupView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            NavigationLink { GalleryInsightsView() } label: {
-                Label(settings.t("رؤى القاعات: ما الذي يجذب الزوار", "Gallery insights: what holds visitors"), systemImage: "chart.bar.xaxis")
-                    .frame(maxWidth: .infinity)
+            VStack(spacing: Theme.Spacing.s) {
+                NavigationLink { GalleryInsightsView() } label: {
+                    Label(settings.t("رؤى القاعات: ما الذي يجذب الزوار", "Gallery insights: what holds visitors"), systemImage: "chart.bar.xaxis")
+                        .frame(maxWidth: .infinity)
+                }
+                NavigationLink { LabelSheetsView() } label: {
+                    Label(settings.t("اطبع بطاقات QR للقطع", "Print QR labels for the objects"), systemImage: "qrcode")
+                        .frame(maxWidth: .infinity)
+                }
             }
             .buttonStyle(.glass)
             .padding()

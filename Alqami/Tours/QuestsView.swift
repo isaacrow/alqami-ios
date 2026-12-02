@@ -69,8 +69,25 @@ struct QuestDetailView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(ArtifactStore.self) private var artifacts
     @State private var narrator = Narrator()
+    /// How much help the family asked for: 0 none, 1 where, 2 a blurred picture, 3 the picture and its name.
+    @State private var help = 0
 
     private var found: [Artifact] { quest.found(in: settings.collected).compactMap { artifacts.artifact(id: $0) } }
+
+    /// The next object to find, the same one each time (so the hints build on each other).
+    private var nextToFind: Artifact? {
+        let done = Set(found.map(\.id))
+        return artifacts.artifacts.first { artifact in
+            quest.prefixes.contains { artifact.id.hasPrefix($0) } && !done.contains(artifact.id) && artifact.imageURL != nil
+        }
+    }
+
+    /// The gallery on the museum map that holds this quest's objects.
+    private var gallery: String? {
+        FloorPlan.load()?.floors.flatMap(\.rooms).first { room in
+            room.prefixes?.contains { prefix in quest.prefixes.contains { $0.hasPrefix(prefix) || prefix.hasPrefix($0) } } == true
+        }?.name.text(settings.language)
+    }
     private var done: Bool { found.count >= quest.needed }
 
     var body: some View {
@@ -89,6 +106,34 @@ struct QuestDetailView: View {
                             .font(.title)
                             .foregroundStyle(Theme.gold)
                     }
+                }
+
+                if !done, let target = nextToFind {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                        if help >= 1 {
+                            Label(gallery.map { settings.t("ابحثوا في \($0).", "Look in the \($0).") }
+                                  ?? settings.t("ابحثوا قرب القطع المشابهة في القاعة.", "Look near similar objects in the hall."),
+                                  systemImage: "map")
+                        }
+                        if help >= 2 {
+                            RemoteImage(url: target.imageURL)
+                                .frame(height: 160)
+                                .frame(maxWidth: .infinity)
+                                .clipShape(.rect(cornerRadius: 14))
+                                .blur(radius: help >= 3 ? 0 : 14)
+                                .animation(.smooth, value: help)
+                            Text(help >= 3 ? target.title.text(settings.language) : settings.t("هكذا تبدو تقريباً…", "It looks something like this…"))
+                                .font(.subheadline.weight(help >= 3 ? .semibold : .regular))
+                        }
+                        if help < 3 {
+                            Button(help == 0 ? settings.t("ساعدني", "Help me") : settings.t("مساعدة أكثر", "More help"),
+                                   systemImage: "lightbulb") { help += 1 }
+                                .buttonStyle(.glass)
+                        }
+                    }
+                    .padding(Theme.Spacing.m)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.card, in: .rect(cornerRadius: 14))
                 }
 
                 ForEach(found) { artifact in
@@ -124,6 +169,7 @@ struct QuestDetailView: View {
         }
         .background(Theme.background.ignoresSafeArea())
         .onDisappear { narrator.stop() }
+        .onChange(of: found.count) { _, _ in help = 0 }
     }
 
     /// The museum's own first sentence about each object found, joined into a short tale.

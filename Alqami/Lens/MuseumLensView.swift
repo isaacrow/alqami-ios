@@ -205,6 +205,19 @@ struct MuseumLensView: View {
                     }
                     .buttonStyle(.plain)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
+                    // "Is this it?": the visitor confirms before trusting it (wrong-object scans are a top complaint).
+                    HStack(spacing: Theme.Spacing.s) {
+                        Text(settings.t("هل هذه هي؟", "Is this it?")).font(.footnote.weight(.semibold))
+                        Spacer()
+                        Button(settings.t("نعم، افتحها", "Yes, open it")) {
+                            DwellLog.count("lens.right")
+                            model.opened = guess.key
+                        }
+                        .buttonStyle(.glassProminent)
+                        Button(settings.t("لا", "No")) { model.reject(guess.key) }
+                            .buttonStyle(.glass)
+                    }
+                    .glassPanel()
                 }
                 if searching >= 8, model.shown.isEmpty {
                     Button {
