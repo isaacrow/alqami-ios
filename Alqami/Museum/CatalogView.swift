@@ -19,6 +19,8 @@ struct CatalogView: View {
     @State private var pose = false
     @State private var jar = false
     @State private var hunt = false
+    @State private var detailHunt = false
+    @State private var timeline = false
     @State private var pilgrim = false
     @State private var tagged: String?
     @State private var nfc = NFCLabelReader()
@@ -60,6 +62,8 @@ struct CatalogView: View {
             .fullScreenCover(isPresented: $pose) { PoseGameView() }
             .fullScreenCover(isPresented: $jar) { JarPuzzleView() }
             .fullScreenCover(isPresented: $hunt) { RelicHuntView() }
+            .navigationDestination(isPresented: $detailHunt) { DetailHuntView() }
+            .navigationDestination(isPresented: $timeline) { TimelineSortView() }
             .navigationDestination(isPresented: $pilgrim) { PilgrimHelpView() }
             .sheet(isPresented: $numberPad) {
                 NavigationStack { NumberLookupView { artifact in path.append(artifact) } }
@@ -92,6 +96,8 @@ struct CatalogView: View {
                         Button(settings.t("قف كالتمثال", "Pose like the statue"), systemImage: "figure.stand") { pose = true }
                         Button(settings.t("أعد بناء الجرة", "Rebuild the jar"), systemImage: "cube.transparent") { jar = true }
                         Button(settings.t("صيد الكنوز", "Relic hunt"), systemImage: "sparkle.magnifyingglass") { hunt = true }
+                        Button(settings.t("جد التفصيل", "Find the detail"), systemImage: "plus.magnifyingglass") { detailHunt = true }
+                        Button(settings.t("رتّبها في الزمن", "Put them in time order"), systemImage: "clock.arrow.circlepath") { timeline = true }
                         Button(settings.t("بطاقاتي", "My cards"), systemImage: "rectangle.stack") { cards = true }
                         Button(settings.t("مساعدة الزائر", "Pilgrim help"), systemImage: "person.text.rectangle") { pilgrim = true }
                         Button(settings.t("المكتبة · قمر", "Library · Moon"), systemImage: "books.vertical") { library = true }
