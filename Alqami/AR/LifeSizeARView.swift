@@ -21,6 +21,9 @@ struct LifeSizeARView: View {
 
     var body: some View {
         ZStack {
+            if let backdrop = model.backdrop {
+                Image(uiImage: backdrop).resizable().scaledToFill().ignoresSafeArea().allowsHitTesting(false)
+            }
             LifeSizeContainer(model: model, fresh: attempt > 0)
                 .id(attempt)
                 .arSurface()
@@ -34,17 +37,20 @@ struct LifeSizeARView: View {
         .overlay(alignment: .top) { header }
         .overlay(alignment: .bottom) { controls }
         .overlay {
-            if model.cameraStuck || (model.pictureBlack && attempt > 0) {
+            if model.cameraStuck {
                 VStack(spacing: Theme.Spacing.m) {
-                    CameraStuckBanner { model.cameraStuck ? model.retryCamera() : rebuild() }
+                    CameraStuckBanner { model.retryCamera() }
+                    // What the camera reports, so a screenshot shows the cause.
+                    Text(model.diagnostics.isEmpty ? "no camera frames" : model.diagnostics)
+                        .font(.caption2.monospaced())
+                        .environment(\.layoutDirection, .leftToRight)
+                        .padding(8)
+                        .background(.black.opacity(0.75), in: .rect(cornerRadius: 10))
+                        .padding(.horizontal)
                     Button(settings.t("افتحه في عارض Apple", "Open in Apple's AR viewer"), systemImage: "arkit") { openQuickLook() }
                         .buttonStyle(.glassProminent)
                 }
             }
-        }
-        .onChange(of: model.pictureBlack) { _, black in
-            // First time: rebuild on a brand-new AR view, quietly. After that the banner offers Apple's viewer.
-            if black, attempt == 0 { rebuild() }
         }
         .quickLookPreview($quickLook)
         .animation(.smooth, value: model.status)

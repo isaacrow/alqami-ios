@@ -57,6 +57,8 @@ final class LifeSizeARModel {
     /// The camera runs but the screen still shows black (RealityKit's drawing failed): the screen rebuilds itself
     /// with a brand-new AR view, and after that offers Apple's own AR viewer.
     private(set) var pictureBlack = false
+    /// The camera picture drawn by the app itself, behind a see-through AR view, once RealityKit's showed black.
+    private(set) var backdrop: UIImage?
 
     @ObservationIgnored private weak var view: ARView?
     @ObservationIgnored private var config: ARWorldTrackingConfiguration?
@@ -103,7 +105,11 @@ final class LifeSizeARModel {
         }
         handDelegate.onHand = { [weak self] reading in self?.hands.handle(reading) }
         handDelegate.onStatus = { [weak self] line in self?.diagnostics = line }
+        handDelegate.onCamera = { [weak self] picture in self?.backdrop = UIImage(cgImage: picture) }
         handDelegate.attach(to: view.session)
+        // Always, from the start: RealityKit's own camera background has stayed black on visitors' iPhones while the
+        // camera itself works (Reality mode, which draws the camera itself, shows it), so this screen draws it too.
+        drawCameraOurselves()
         hands.onDrag = { [weak self] delta in self?.handDrag(delta) }
 
         status = .loading
@@ -128,7 +134,21 @@ final class LifeSizeARModel {
             view.snapshot(saveToHDR: false) { image in done.resume(returning: image.map(Self.brightness) ?? -1) }
         }
         diagnostics += String(format: " · screen %.2f", shown)
-        if shown >= 0, shown < 0.025 { pictureBlack = true }
+        if shown >= 0, shown < 0.025 {
+            pictureBlack = true
+            drawCameraOurselves()
+        }
+    }
+
+    /// Like Reality mode: the app draws the camera picture itself, and the AR view on top becomes see-through, so
+    /// the model still stands in the room even when RealityKit's own camera background stays black.
+    func drawCameraOurselves() {
+        guard let view else { return }
+        view.environment.background = .color(.clear)
+        view.backgroundColor = .clear
+        view.isOpaque = false
+        view.layer.isOpaque = false
+        handDelegate.backdrop.isOn = true
     }
 
     /// Mean brightness of an image, drawn down to 8 × 8.
@@ -149,6 +169,7 @@ final class LifeSizeARModel {
     }
 
     func stop() {
+        handDelegate.backdrop.isOn = false
         frameUpdates?.cancel()
         frameUpdates = nil
         view?.session.pause()

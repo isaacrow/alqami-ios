@@ -1,3 +1,4 @@
+import CoreImage
 import ARKit
 import SwiftUI
 import Vision
@@ -79,6 +80,10 @@ final class HandSessionDelegate: NSObject, ARSessionDelegate {
     var onHand: (HandReading?) -> Void = { _ in }
     /// A line for the diagnostics panel: tracking, frames and picture brightness, and any ARKit error.
     var onStatus: (String) -> Void = { _ in }
+    /// The camera picture, for screens that draw it themselves when RealityKit's own camera picture stays black.
+    var onCamera: (CGImage) -> Void = { _ in }
+    /// Turns the camera picture on (see `onCamera`).
+    nonisolated let backdrop = CameraBackdrop()
     private let queue = DispatchQueue(label: "net.alqami.hands", qos: .userInitiated)
     private nonisolated let detector = HandDetector()
     private nonisolated let meter = FrameMeter()
@@ -90,6 +95,7 @@ final class HandSessionDelegate: NSObject, ARSessionDelegate {
 
     nonisolated func session(_ session: ARSession, didUpdate frame: ARFrame) {
         if let line = meter.note(frame) { Task { @MainActor in self.onStatus(line) } }
+        if let picture = backdrop.render(frame) { Task { @MainActor in self.onCamera(picture) } }
         guard detector.shouldProcess(frame.timestamp) else { return }
         let hand = detector.hand(in: frame.capturedImage)
         Task { @MainActor in self.onHand(hand) }
@@ -98,6 +104,33 @@ final class HandSessionDelegate: NSObject, ARSessionDelegate {
     nonisolated func session(_ session: ARSession, didFailWithError error: any Error) {
         let line = "ARKit error: \(error.localizedDescription)"
         Task { @MainActor in self.onStatus(line) }
+    }
+}
+
+/// The camera's own picture as an image, upright for a portrait screen, about 30 times a second while on: what
+/// Reality mode does (it draws the camera itself), used when RealityKit's camera background shows black.
+nonisolated final class CameraBackdrop: @unchecked Sendable {
+    private let lock = NSLock()
+    private var on = false
+    private var last: TimeInterval = 0
+    private let context = CIContext()
+
+    var isOn: Bool {
+        get { lock.withLock { on } }
+        set { lock.withLock { on = newValue } }
+    }
+
+    func render(_ frame: ARFrame) -> CGImage? {
+        let due = lock.withLock { () -> Bool in
+            guard on, frame.timestamp - last >= 1.0 / 30 else { return false }
+            last = frame.timestamp
+            return true
+        }
+        guard due else { return nil }
+        let image = CIImage(cvPixelBuffer: frame.capturedImage).oriented(.right)
+        let scale = min(1, 1170 / image.extent.width)
+        let scaled = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        return context.createCGImage(scaled, from: scaled.extent)
     }
 }
 
