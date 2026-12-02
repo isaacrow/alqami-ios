@@ -114,6 +114,7 @@ struct MonumentDetailView: View {
     /// alive under the AR screen leaves its camera black.
     @State private var viewerOff = false
     @State private var thenNow = false
+    @State private var globe = false
     @State private var showReality = false
     @State private var askGuide = false
 
@@ -160,6 +161,10 @@ struct MonumentDetailView: View {
                         Button { askGuide = true } label: {
                             Label(settings.t("اسأل المرشد", "Ask the guide"), systemImage: "sparkles").frame(maxWidth: .infinity)
                         }
+                    }
+                    .buttonStyle(.glass)
+                    Button { globe = true } label: {
+                        Label(settings.t("في كرة زجاجية", "In a snow globe"), systemImage: "circle.circle").frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.glass)
                     if monument.image != nil {
@@ -212,6 +217,7 @@ struct MonumentDetailView: View {
         .onChange(of: showAR) { _, open in if !open { viewerOff = false } }
         .fullScreenCover(isPresented: $showAR) { LifeSizeARView(item: placeable) }
         .fullScreenCover(isPresented: $thenNow) { ThenNowView(monument: monument) }
+        .fullScreenCover(isPresented: $globe) { SnowGlobeView(monument: monument) }
         .fullScreenCover(isPresented: $showReality) { RealityModeView(focus: monument) }
         .sheet(isPresented: $askGuide) {
             NavigationStack { GuideChatView(persona: .alqami, topic: .monument(monument)) }
