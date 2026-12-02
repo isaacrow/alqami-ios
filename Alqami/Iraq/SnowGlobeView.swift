@@ -92,7 +92,7 @@ final class SnowGlobeModel {
         anchor.addChild(base)
         var gold = PhysicallyBasedMaterial()
         gold.baseColor = .init(tint: UIColor(red: 0.85, green: 0.69, blue: 0.38, alpha: 1))
-        gold.metallic = 1
+        gold.metallic = 1.0
         gold.roughness = 0.25
         let band = ModelEntity(mesh: .generateCylinder(height: 0.008, radius: radius * 0.87), materials: [gold])
         band.position.y = 0.045
