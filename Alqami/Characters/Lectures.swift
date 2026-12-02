@@ -109,32 +109,42 @@ nonisolated final class LectureLibrary: @unchecked Sendable {
         average = Double(lengths.reduce(0, +)) / Double(max(lengths.count, 1))
     }
 
-    /// The best passages for a question, best first.
+    /// The best passages for a question, best first (off the main thread).
     func search(_ question: String, limit: Int = 3) async -> [LectureHit] {
-        await Task.detached(priority: .userInitiated) { [self] in
-            loadIfNeeded()
-            lock.lock()
-            defer { lock.unlock() }
-            let terms = Set(Self.words(question))
-            guard !terms.isEmpty, !passages.isEmpty else { return [] }
-            let n = Double(passages.count)
-            var scores: [Int: Double] = [:]
-            for term in terms {
-                guard let list = postings[term] else { continue }
-                let idf = log(1 + (n - Double(list.count) + 0.5) / (Double(list.count) + 0.5))
-                for (passage, count) in list {
-                    let tf = Double(count)
-                    let norm = tf * 2.2 / (tf + 1.2 * (0.25 + 0.75 * Double(lengths[passage]) / average))
-                    scores[passage, default: 0] += idf * norm
-                }
-            }
-            return scores.sorted { $0.value > $1.value }.prefix(limit).compactMap { index, _ in
-                let passage = passages[index]
-                guard passage.lecture < lectures.count, lectures[passage.lecture].count >= 2 else { return nil }
-                return LectureHit(video: lectures[passage.lecture][0], title: lectures[passage.lecture][1],
-                                  start: passage.start, text: passage.text)
-            }
+        let library = self
+        return await Task.detached(priority: .userInitiated) { () -> [LectureHit] in
+            library.rank(question, limit: limit)
         }.value
+    }
+
+    private func rank(_ question: String, limit: Int) -> [LectureHit] {
+        loadIfNeeded()
+        lock.lock()
+        defer { lock.unlock() }
+        let terms: Set<String> = Set(Self.words(question))
+        guard !terms.isEmpty, !passages.isEmpty else { return [] }
+        let n: Double = Double(passages.count)
+        var scores: [Int: Double] = [:]
+        for term in terms {
+            guard let list = postings[term] else { continue }
+            let documents: Double = Double(list.count)
+            let idf: Double = log(1 + (n - documents + 0.5) / (documents + 0.5))
+            for (passage, count) in list {
+                let tf: Double = Double(count)
+                let lengthRatio: Double = Double(lengths[passage]) / average
+                let norm: Double = tf * 2.2 / (tf + 1.2 * (0.25 + 0.75 * lengthRatio))
+                scores[passage, default: 0] += idf * norm
+            }
+        }
+        let best: [(key: Int, value: Double)] = Array(scores.sorted { $0.value > $1.value }.prefix(limit))
+        var hits: [LectureHit] = []
+        for (index, _) in best {
+            let passage = passages[index]
+            guard passage.lecture < lectures.count, lectures[passage.lecture].count >= 2 else { continue }
+            let lecture = lectures[passage.lecture]
+            hits.append(LectureHit(video: lecture[0], title: lecture[1], start: passage.start, text: passage.text))
+        }
+        return hits
     }
 }
 
