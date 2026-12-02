@@ -10,7 +10,7 @@ import SwiftUI
 /// downloads each file, checks it's valid JSON, and uses it from the next launch (the bundled copy is the fallback).
 ///
 /// Manifest (`content/manifest.json`): `{"version": 4, "files": {"artifacts.json": "https://…", "floorplan.json": "https://…"}}`
-enum ContentFiles {
+extension ContentFiles {
     /// Only these files can be replaced, and only by valid JSON.
     static let replaceable: Set<String> = ["artifacts.json", "iraq-monuments.json", "floorplan.json", "beacons.json"]
 
@@ -20,15 +20,6 @@ enum ContentFiles {
         let folder = support.appending(path: "Content", directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder
-    }
-
-    /// The museum's latest copy if it has published one, else the one inside the app.
-    nonisolated static func url(_ name: String, _ ext: String, bundle: Bundle = .main) -> URL? {
-        let support = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
-        if let updated = support?.appending(path: "Content/\(name).\(ext)"), FileManager.default.fileExists(atPath: updated.path()) {
-            return updated
-        }
-        return bundle.url(forResource: name, withExtension: ext)
     }
 
     static var manifestURL: URL? {

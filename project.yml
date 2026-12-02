@@ -77,6 +77,7 @@ targets:
       - path: Alqami/Data/ArtifactStore.swift
       - path: Alqami/Data/Monument.swift
       - path: Alqami/Data/ModelCache.swift
+      - path: Alqami/Data/ContentLookup.swift
       - path: Alqami/Design/Theme.swift
       - path: Alqami/Resources/Data/artifacts.json
       - path: Alqami/Resources/Data/iraq-monuments.json
