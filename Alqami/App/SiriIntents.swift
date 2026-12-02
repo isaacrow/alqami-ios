@@ -3,9 +3,9 @@ import Foundation
 
 /// "Hey Siri, ask Alqami about the Lamassu": Siri answers from the museum's own record (no AI, nothing invented),
 /// and the Shortcuts app gets Alqami's actions. Works without opening the app.
-nonisolated struct AskAlqamiIntent: AppIntent {
-    static let title: LocalizedStringResource = "Ask Alqami about an object"
-    static let description = IntentDescription("Finds an object or monument in Alqami's collection and reads its record.")
+struct AskAlqamiIntent: AppIntent {
+    nonisolated static let title: LocalizedStringResource = "Ask Alqami about an object"
+    nonisolated static let description = IntentDescription("Finds an object or monument in Alqami's collection and reads its record.")
 
     @Parameter(title: "Object", requestValueDialog: "Which object?")
     var query: String
