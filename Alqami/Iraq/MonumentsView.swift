@@ -110,13 +110,24 @@ struct MonumentDetailView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(MonumentStore.self) private var store
     @State private var showAR = false
+    /// The 3D viewer is taken down first, and the AR screen opens only once it's gone: a RealityKit view still
+    /// alive under the AR screen leaves its camera black.
+    @State private var viewerOff = false
     @State private var showReality = false
     @State private var askGuide = false
+
+    private func openAR() {
+        viewerOff = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(650))
+            showAR = true
+        }
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-                ModelViewer(paused: showAR || showReality) { try await store.localModel(monument) }
+                ModelViewer(paused: viewerOff || showAR || showReality) { try await store.localModel(monument) }
                     .frame(height: 260)
                     .clipShape(.rect(cornerRadius: Theme.cornerRadius))
                     .overlay(alignment: .bottomLeading) {
@@ -136,7 +147,7 @@ struct MonumentDetailView: View {
                 }
 
                 VStack(spacing: Theme.Spacing.s) {
-                    Button { showAR = true } label: {
+                    Button { openAR() } label: {
                         Label(settings.t("شاهده بحجمه الحقيقي", "See it at real size in AR"), systemImage: "arkit")
                             .frame(maxWidth: .infinity)
                     }
@@ -190,6 +201,7 @@ struct MonumentDetailView: View {
             .padding(Theme.Spacing.l)
         }
         .background(Theme.background.ignoresSafeArea())
+        .onChange(of: showAR) { _, open in if !open { viewerOff = false } }
         .fullScreenCover(isPresented: $showAR) { LifeSizeARView(item: placeable) }
         .fullScreenCover(isPresented: $showReality) { RealityModeView(focus: monument) }
         .sheet(isPresented: $askGuide) {

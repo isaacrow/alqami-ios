@@ -7,6 +7,9 @@ struct ArtifactDetailView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(ArtifactStore.self) private var store
     @State private var showAR = false
+    /// The 3D viewer is taken down first, and the AR screen opens only once it's gone: a RealityKit view still
+    /// alive under the AR screen leaves its camera black.
+    @State private var viewerOff = false
     @State private var askGuide = false
     @State private var speech = Narrator()
     /// Apple Intelligence writes a short spoken introduction from the record; else the record is read.
@@ -25,10 +28,18 @@ struct ArtifactDetailView: View {
     @State private var pilgrimBusy = false
     @State private var lookalikes: [Artifact] = []
 
+    private func openAR() {
+        viewerOff = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(650))
+            showAR = true
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-                ModelViewer(paused: showAR || fullScreen3D) { try await store.localModel(for: artifact) }
+                ModelViewer(paused: viewerOff || showAR || fullScreen3D) { try await store.localModel(for: artifact) }
                     .frame(height: 360)
                     .clipShape(.rect(cornerRadius: Theme.cornerRadius))
                     .overlay(alignment: .bottomLeading) {
@@ -142,6 +153,7 @@ struct ArtifactDetailView: View {
                 .accessibilityLabel(settings.t("المفضلة", "Favourite"))
             }
         }
+        .onChange(of: showAR) { _, open in if !open { viewerOff = false } }
         .fullScreenCover(isPresented: $showAR) {
             LifeSizeARView(item: placeable)
         }
@@ -235,7 +247,7 @@ struct ArtifactDetailView: View {
 
     private var actions: some View {
         VStack(spacing: Theme.Spacing.s) {
-            Button { showAR = true } label: {
+            Button { openAR() } label: {
                 Label(settings.t("شاهده بحجمه الحقيقي", "See it at real size in AR"), systemImage: "arkit")
                     .frame(maxWidth: .infinity)
             }

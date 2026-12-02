@@ -52,6 +52,26 @@ jobs:
           mkdir -p Alqami/Resources/Models
           python scripts/convert_dinov2.py Alqami/Resources/Models/DINOv2Small.mlpackage
 
+      # Apple's Core ML Depth Anything V2 (small, F16), so Memories gives every photo real depth on the phone.
+      - name: Cache the depth model
+        id: depth
+        uses: actions/cache@v4
+        with:
+          path: Alqami/Resources/Models/AlqamiDepth.mlpackage
+          key: depth-anything-v2-small-f16
+
+      - name: Download the depth model
+        if: steps.depth.outputs.cache-hit != 'true'
+        continue-on-error: true # without it, Memories uses the photo's own depth or a curved screen
+        run: |
+          base=https://huggingface.co/apple/coreml-depth-anything-v2-small/resolve/main/DepthAnythingV2SmallF16.mlpackage
+          out=Alqami/Resources/Models/AlqamiDepth.mlpackage
+          mkdir -p "$out/Data/com.apple.CoreML/weights"
+          for f in Manifest.json Data/com.apple.CoreML/model.mlmodel Data/com.apple.CoreML/weights/weight.bin; do
+            curl -fsSL --retry 4 -o "$out/$f" "$base/$f"
+          done
+          ls -la "$out/Data/com.apple.CoreML/weights"
+
       # Every 3D model inside the app, so it works offline from the first launch: the artifact models
       # (release models-2 of this repository, made by the "Artifact models" workflow) and Daldal's monuments.
       - name: Bundle the 3D models

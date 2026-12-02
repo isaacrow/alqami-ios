@@ -209,7 +209,7 @@ enum RealityToolkit {
         let config = ARWorldTrackingConfiguration()
         config.worldAlignment = heading ? .gravityAndHeading : .gravity
         config.planeDetection = [.horizontal]
-        config.environmentTexturing = .automatic
+        // No environment texturing either: as close to Reality mode's session (whose camera shows) as placing allows.
         // Plain world tracking only. The richer options (LiDAR scene mesh, people segmentation) left the camera
         // picture black on visitors' iPhones while Reality mode's plain session showed it, so they are left off here;
         // Scan 3D & Mesh turns the mesh on for itself.
@@ -287,6 +287,9 @@ enum ARViewPool {
         if shared == nil { shared = view }
         return view
     }
+
+    /// A brand-new AR view, not the shared one: the fallback when the shared one draws black.
+    static func fresh() -> ARView { makeView() }
 
     private static func makeView() -> ARView {
         let view = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)

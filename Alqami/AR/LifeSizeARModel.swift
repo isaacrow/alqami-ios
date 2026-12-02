@@ -54,6 +54,9 @@ final class LifeSizeARModel {
     @ObservationIgnored private let handDelegate = HandSessionDelegate()
     /// The camera didn't start even after the fallbacks: the screen offers "Try again".
     private(set) var cameraStuck = false
+    /// The camera runs but the screen still shows black (RealityKit's drawing failed): the screen rebuilds itself
+    /// with a brand-new AR view, and after that offers Apple's own AR viewer.
+    private(set) var pictureBlack = false
 
     @ObservationIgnored private weak var view: ARView?
     @ObservationIgnored private var config: ARWorldTrackingConfiguration?
@@ -80,21 +83,10 @@ final class LifeSizeARModel {
 
         let config = RealityToolkit.worldTracking(for: view)
         self.config = config
-        // Start the camera a moment after the page underneath has let go of its 3D view.
-        Task { [weak self, weak view] in
-            try? await Task.sleep(for: .milliseconds(400))
-            guard let view else { return }
-            view.session.run(config)
-            ARCameraWatchdog.watch(view.session, configuration: config, view: view) { [weak self] in self?.cameraStuck = true }
-        }
-
-        let coaching = ARCoachingOverlayView()
-        coaching.session = view.session
-        coaching.goal = .horizontalPlane
-        coaching.activatesAutomatically = true
-        coaching.frame = view.bounds
-        coaching.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        view.addSubview(coaching)
+        // Started at once, exactly like Reality mode (whose camera shows): no delay, no coaching overlay on top.
+        view.session.run(config)
+        ARCameraWatchdog.watch(view.session, configuration: config, view: view) { [weak self] in self?.cameraStuck = true }
+        Task { [weak self] in await self?.checkPicture() }
 
         let sunAnchor = AnchorEntity(world: .zero)
         let sun = RealityToolkit.makeSun(hour: sunHour)
@@ -124,6 +116,36 @@ final class LifeSizeARModel {
         cameraStuck = false
         ARCameraWatchdog.restart(view.session, with: config)
         ARCameraWatchdog.watch(view.session, configuration: config, view: view) { [weak self] in self?.cameraStuck = true }
+    }
+
+    /// Two and a half seconds in: if the camera sees light but the screen is black, the drawing failed.
+    private func checkPicture() async {
+        try? await Task.sleep(for: .milliseconds(2500))
+        guard let view, let frame = view.session.currentFrame else { return }
+        let camera = FrameMeter.brightness(frame.capturedImage)
+        guard camera > 0.08 else { return } // a dark room, or the lens covered
+        let shown = await withCheckedContinuation { (done: CheckedContinuation<Double, Never>) in
+            view.snapshot(saveToHDR: false) { image in done.resume(returning: image.map(Self.brightness) ?? -1) }
+        }
+        diagnostics += String(format: " · screen %.2f", shown)
+        if shown >= 0, shown < 0.025 { pictureBlack = true }
+    }
+
+    /// Mean brightness of an image, drawn down to 8 × 8.
+    private static func brightness(_ image: UIImage) -> Double {
+        guard let cg = image.cgImage else { return -1 }
+        var pixels = [UInt8](repeating: 0, count: 64 * 4)
+        let drawn: Bool = pixels.withUnsafeMutableBytes { raw in
+            guard let context = CGContext(data: raw.baseAddress, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 32,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+            else { return false }
+            context.draw(cg, in: CGRect(x: 0, y: 0, width: 8, height: 8))
+            return true
+        }
+        guard drawn else { return -1 }
+        var sum = 0
+        for i in 0..<64 { sum += Int(pixels[i * 4]) + Int(pixels[i * 4 + 1]) + Int(pixels[i * 4 + 2]) }
+        return Double(sum) / (64 * 3 * 255)
     }
 
     func stop() {

@@ -124,7 +124,7 @@ nonisolated final class FrameMeter: @unchecked Sendable {
     }
 
     /// Mean of a sparse grid of the luma plane.
-    private static func brightness(_ buffer: CVPixelBuffer) -> Double {
+    static func brightness(_ buffer: CVPixelBuffer) -> Double {
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         guard CVPixelBufferGetPlaneCount(buffer) > 0, let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0) else { return -1 }

@@ -176,17 +176,28 @@ struct ScanDetailView: View {
     let scan: ScannedObject
     @Environment(AppSettings.self) private var settings
     @State private var showAR = false
+    /// The 3D viewer is taken down first, and the AR screen opens only once it's gone: a RealityKit view still
+    /// alive under the AR screen leaves its camera black.
+    @State private var viewerOff = false
+
+    private func openAR() {
+        viewerOff = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(650))
+            showAR = true
+        }
+    }
 
     var body: some View {
         VStack(spacing: Theme.Spacing.l) {
-            ModelViewer(paused: showAR) { [scan] in scan.modelURL }
+            ModelViewer(paused: viewerOff || showAR) { [scan] in scan.modelURL }
                 .frame(height: 380)
                 .clipShape(.rect(cornerRadius: Theme.cornerRadius))
                 .overlay(alignment: .bottomLeading) {
                     ProvenanceBadge(provenance: .scan, method: settings.t("Apple Object Capture على هذا الجهاز", "Apple Object Capture on this device"))
                         .padding(10)
                 }
-            Button(settings.t("بحجمه الحقيقي", "Real size in AR"), systemImage: "arkit") { showAR = true }
+            Button(settings.t("بحجمه الحقيقي", "Real size in AR"), systemImage: "arkit") { openAR() }
                 .buttonStyle(.glassProminent)
             ShareLink(item: scan.modelURL) {
                 Label(settings.t("مشاركة USDZ", "Share USDZ"), systemImage: "square.and.arrow.up")
@@ -196,6 +207,7 @@ struct ScanDetailView: View {
         .padding(Theme.Spacing.l)
         .background(Theme.background.ignoresSafeArea())
         .navigationTitle(scan.name)
+        .onChange(of: showAR) { _, open in if !open { viewerOff = false } }
         .fullScreenCover(isPresented: $showAR) {
             LifeSizeARView(item: Placeable(id: scan.id.uuidString, title: scan.name,
                                            subtitle: settings.t("مسح بالمقاسات الحقيقية", "Scanned at real size"),

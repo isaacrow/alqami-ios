@@ -1,3 +1,4 @@
+import QuickLook
 import RealityKit
 import SwiftUI
 
@@ -9,6 +10,10 @@ struct LifeSizeARView: View {
     @State private var model: LifeSizeARModel
     @State private var dragStartCorrection: Double?
     @State private var showDiagnostics = false
+    /// How many times the screen rebuilt itself on a fresh AR view after a black picture.
+    @State private var attempt = 0
+    /// The model file for Apple's own AR viewer (AR Quick Look), which always shows the camera.
+    @State private var quickLook: URL?
 
     init(item: Placeable) {
         _model = State(initialValue: LifeSizeARModel(item: item))
@@ -16,7 +21,8 @@ struct LifeSizeARView: View {
 
     var body: some View {
         ZStack {
-            LifeSizeContainer(model: model)
+            LifeSizeContainer(model: model, fresh: attempt > 0)
+                .id(attempt)
                 .arSurface()
                 .onTapGesture(coordinateSpace: .local) { point in model.place(at: point) }
                 .simultaneousGesture(alignGesture, including: model.isGeo ? .all : .subviews)
@@ -27,7 +33,20 @@ struct LifeSizeARView: View {
         }
         .overlay(alignment: .top) { header }
         .overlay(alignment: .bottom) { controls }
-        .overlay { if model.cameraStuck { CameraStuckBanner { model.retryCamera() } } }
+        .overlay {
+            if model.cameraStuck || (model.pictureBlack && attempt > 0) {
+                VStack(spacing: Theme.Spacing.m) {
+                    CameraStuckBanner { model.cameraStuck ? model.retryCamera() : rebuild() }
+                    Button(settings.t("افتحه في عارض Apple", "Open in Apple's AR viewer"), systemImage: "arkit") { openQuickLook() }
+                        .buttonStyle(.glassProminent)
+                }
+            }
+        }
+        .onChange(of: model.pictureBlack) { _, black in
+            // First time: rebuild on a brand-new AR view, quietly. After that the banner offers Apple's viewer.
+            if black, attempt == 0 { rebuild() }
+        }
+        .quickLookPreview($quickLook)
         .animation(.smooth, value: model.status)
         .animation(.easeOut(duration: 0.15), value: model.flash)
         .onAppear { if model.item.site != nil { location.start() } }
@@ -36,6 +55,16 @@ struct LifeSizeARView: View {
         }
         .onDisappear { model.stop() }
         .statusBarHidden()
+    }
+
+    private func rebuild() {
+        model.stop()
+        model = LifeSizeARModel(item: model.item)
+        attempt += 1
+    }
+
+    private func openQuickLook() {
+        Task { quickLook = try? await model.item.load() }
     }
 
     /// On site, dragging sideways turns the scene around the visitor to fix compass error.
@@ -74,6 +103,8 @@ struct LifeSizeARView: View {
                         .textSelection(.enabled)
                 }
             }
+            // Apple's own AR viewer, always at hand in case this screen's camera stays black.
+            GlassIconButton(systemImage: "arkit", label: settings.t("عارض Apple للواقع المعزز", "Apple's AR viewer")) { openQuickLook() }
             GlassIconButton(systemImage: "xmark", label: settings.t("إغلاق", "Close")) { dismiss() }
         }
         .padding(.horizontal, Theme.Spacing.l)
@@ -165,9 +196,11 @@ struct LifeSizeARView: View {
 
 private struct LifeSizeContainer: UIViewRepresentable {
     let model: LifeSizeARModel
+    /// A brand-new AR view instead of the shared one.
+    var fresh = false
 
     func makeUIView(context: Context) -> ARView {
-        let view = ARViewPool.take()
+        let view = fresh ? ARViewPool.fresh() : ARViewPool.take()
         model.start(in: view)
         return view
     }

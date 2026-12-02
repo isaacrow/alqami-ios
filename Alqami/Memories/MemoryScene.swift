@@ -26,7 +26,7 @@ enum MemoryScene {
     }
 
     /// Depth on a grid, in metres from the photo's camera, row by row from the top-left.
-    struct DepthGrid {
+    nonisolated struct DepthGrid: Sendable {
         let width: Int
         let height: Int
         var meters: [Float]
@@ -58,7 +58,7 @@ enum MemoryScene {
         }
     }
 
-    static let gridWidth = 200
+    static let gridWidth = 320
     static let fieldOfView: Float = 63 * .pi / 180 // typical iPhone main camera, horizontal
 
     // MARK: Depth
@@ -110,21 +110,46 @@ enum MemoryScene {
         guard let model = try? await MLModel.load(contentsOf: url, configuration: configuration),
               let input = model.modelDescription.inputDescriptionsByName.first(where: { $0.value.imageConstraint != nil }),
               let constraint = input.value.imageConstraint,
-              let output = model.modelDescription.outputDescriptionsByName.first(where: { $0.value.type == .image })?.key,
+              let output = model.modelDescription.outputDescriptionsByName.first(where: { $0.value.type == .image || $0.value.type == .multiArray }),
               let value = try? MLFeatureValue(cgImage: image, constraint: constraint, options: nil),
               let provider = try? MLDictionaryFeatureProvider(dictionary: [input.key: value]),
               let result = predict(model, provider),
-              let buffer = result.featureValue(for: output)?.imageBufferValue,
-              var values = render(CIImage(cvPixelBuffer: buffer), context: context, width: width, height: height) else { return nil }
-        // Normalise the relative disparity and spread it over 1.2–10 m.
+              let feature = result.featureValue(for: output.key) else { return nil }
+        var values: [Float]
+        if let buffer = feature.imageBufferValue,
+           let rendered = render(CIImage(cvPixelBuffer: buffer), context: context, width: width, height: height) {
+            values = rendered
+        } else if let array = feature.multiArrayValue, let resampled = resample(array, width: width, height: height) {
+            values = resampled
+        } else {
+            return nil
+        }
+        // Normalise the relative disparity and spread it deep: the nearest things under a metre away, the far
+        // landscape tens of metres, and the sky (no disparity) a 40 m dome behind everything.
         let low = values.min() ?? 0, high = values.max() ?? 1
         let range = max(high - low, 0.0001)
         for index in values.indices {
             let near = (values[index] - low) / range
-            values[index] = 1.2 / max(0.12, near)
+            values[index] = near < 0.012 ? 40 : min(0.9 / (0.025 + near), 34)
         }
-        for index in values.indices { values[index] = min(values[index], 10) }
         return DepthGrid(width: width, height: height, meters: values)
+    }
+
+    /// A depth array ([1, H, W] or [H, W]) resampled to the grid, nearest cell.
+    private static func resample(_ array: MLMultiArray, width: Int, height: Int) -> [Float]? {
+        let shape = array.shape.map(\.intValue)
+        guard shape.count >= 2 else { return nil }
+        let rows = shape[shape.count - 2], columns = shape[shape.count - 1]
+        let strides = array.strides.map(\.intValue)
+        let rowStride = strides[strides.count - 2], columnStride = strides[strides.count - 1]
+        var values = [Float](repeating: 0, count: width * height)
+        for y in 0..<height {
+            for x in 0..<width {
+                let sy = min(rows - 1, y * rows / height), sx = min(columns - 1, x * columns / width)
+                values[y * width + x] = array[sy * rowStride + sx * columnStride].floatValue
+            }
+        }
+        return values
     }
 
     /// Synchronous on purpose: inside an async function Swift would pick Core ML's async overload, which needs Sendable values.
