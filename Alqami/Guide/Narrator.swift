@@ -12,6 +12,17 @@ final class Narrator: NSObject, AVSpeechSynthesizerDelegate {
     override init() {
         super.init()
         synthesizer.delegate = self
+        // Headphones unplugged or disconnected mid-sentence: stop at once, so a quiet gallery isn't filled with sound.
+        NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
+            let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
+            guard reason == .oldDeviceUnavailable else { return }
+            Task { @MainActor in self?.stop() }
+        }
+    }
+
+    /// Headphones, AirPods, a hearing aid or a car: anything but the iPhone's own loudspeaker.
+    static var hasPrivateAudio: Bool {
+        AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType != .builtInSpeaker && $0.portType != .builtInReceiver }
     }
 
     func speak(_ text: String, language: AppLanguage) {

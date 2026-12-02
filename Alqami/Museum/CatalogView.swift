@@ -32,6 +32,7 @@ struct CatalogView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                     hero
+                    ForYouRow()
                     filters
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: Theme.Spacing.m)], spacing: Theme.Spacing.m) {
                         ForEach(results) { artifact in
@@ -219,6 +220,41 @@ struct RemoteImage: View {
                 Image(systemName: systemImage).foregroundStyle(.secondary)
             } else {
                 ProgressView()
+            }
+        }
+    }
+}
+
+/// "For you" (after AMNH Explorer's recommendations): objects from the sections you've favoured or opened, that you
+/// haven't seen yet, the ones with a 3D model the Lens can recognise first. Worked out on the device from your own
+/// favourites and today's visit; nothing leaves the iPhone.
+struct ForYouRow: View {
+    @Environment(AppSettings.self) private var settings
+    @Environment(ArtifactStore.self) private var store
+
+    private var picks: [Artifact] {
+        let liked = settings.favorites
+        let seen = Set(settings.visited)
+        let interests = Set(store.artifacts.filter { liked.contains($0.id) || seen.contains($0.id) }.map(\.category))
+        guard !interests.isEmpty else { return [] }
+        let fresh = store.artifacts.filter { interests.contains($0.category) && !seen.contains($0.id) && !liked.contains($0.id) }
+        let ready = fresh.filter { store.lensReady.contains($0.id) }
+        return Array((ready + fresh.filter { !store.lensReady.contains($0.id) }).prefix(10))
+    }
+
+    var body: some View {
+        let picks = picks
+        if !picks.isEmpty {
+            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                Label(settings.t("لك", "For you"), systemImage: "sparkles").font(.headline)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: Theme.Spacing.m) {
+                        ForEach(picks) { artifact in
+                            NavigationLink(value: artifact) { ArtifactCard(artifact: artifact).frame(width: 160) }
+                                .buttonStyle(.plain)
+                        }
+                    }
+                }
             }
         }
     }

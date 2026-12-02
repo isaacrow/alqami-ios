@@ -11,6 +11,8 @@ struct LensHubView: View {
     @State private var showMemories = false
     @State private var showShared = false
     @State private var showMuseum = false
+    @State private var showInscription = false
+    @State private var showCompose = false
 
     var body: some View {
         NavigationStack {
@@ -36,6 +38,16 @@ struct LensHubView: View {
                                           "A whole gallery of the collection set out in your room at real size. Walk among the pieces; point at any one with your hand and pinch to lift it, turn it and hear its story."),
                          systemImage: "building.columns.circle", prominent: true) { showMuseum = true }
 
+                    room(title: settings.t("اقرأ النقش", "Read an inscription"),
+                         text: settings.t("صوّر نقشاً أو سطراً من مخطوطة أو كتابة عملة: يقرؤها علقمي ويترجمها، ويقول ما لا يتضح.",
+                                          "Photograph an inscription, a manuscript line or a coin's writing: Alqami reads and translates it, and says what isn't clear."),
+                         systemImage: "character.book.closed", prominent: false) { showInscription = true }
+
+                    room(title: settings.t("ركّب مشهدك", "Compose your scene"),
+                         text: settings.t("اختر قطعاً من المجموعة ورتّبها في غرفتك كما تحب، ثم التقط صورة لمشهدك.",
+                                          "Choose pieces from the collection, arrange them in your room your way, then take a photo of your scene."),
+                         systemImage: "square.3.layers.3d", prominent: false) { showCompose = true }
+
                     room(title: settings.t("واقع معزز مشترك", "Shared AR"),
                          text: settings.t("مع من حولك: ضعوا قطعة أو معلماً، ويراه الجميع في المكان نفسه من هواتفهم، بلا إنترنت.",
                                           "With the people around you: place an object or a monument and everyone sees it in the same spot on their own phone, no internet needed."),
@@ -59,6 +71,8 @@ struct LensHubView: View {
             .navigationDestination(isPresented: $showMemories) { MemoriesView() }
             .fullScreenCover(isPresented: $showShared) { SharedARView() }
             .fullScreenCover(isPresented: $showMuseum) { VirtualMuseumView() }
+            .sheet(isPresented: $showInscription) { InscriptionView() }
+            .fullScreenCover(isPresented: $showCompose) { ComposeSceneView() }
         }
     }
 

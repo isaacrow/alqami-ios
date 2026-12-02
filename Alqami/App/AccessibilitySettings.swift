@@ -49,6 +49,8 @@ struct AccessibilitySettingsView: View {
     @AppStorage("a11y.comfort") private var comfort = 0
     @AppStorage("a11y.describe") private var describe = 0
     @AppStorage("a11y.easyRead") private var easyRead = false
+    @State private var confirmClear = false
+    @State private var cleared = false
 
     var body: some View {
         Form {
@@ -83,7 +85,27 @@ struct AccessibilitySettingsView: View {
                                  "Text size follows the iPhone's setting (Settings › Accessibility › Larger Text)."), systemImage: "textformat.size")
                 Label(settings.t("كل الأزرار تعمل مع VoiceOver والتحكم الصوتي.", "Every button works with VoiceOver and Voice Control."), systemImage: "accessibility")
             }
+            Section {
+                if cleared {
+                    Label(settings.t("مُسحت. أغلق علقمي وافتحه من جديد.", "Cleared. Close Alqami and open it again."), systemImage: "checkmark.circle")
+                } else {
+                    Button(settings.t("امسح بياناتي من هذا الجهاز", "Clear my data from this iPhone"), systemImage: "trash", role: .destructive) {
+                        confirmClear = true
+                    }
+                }
+            } footer: {
+                Text(settings.t("المفضلة، وسجل الزيارة، والبطاقات، والتقييمات، والإعدادات. لا يُحفظ شيء منها خارج هذا الجهاز أصلاً. ذكرياتك ومسوحاتك تبقى، وتُحذف من صفحاتها.",
+                                "Favourites, visit history, cards, ratings and settings. None of it ever leaves this iPhone. Your memories and scans stay; delete those from their own pages."))
+            }
         }
         .navigationTitle(settings.t("تسهيلات الاستخدام", "Accessibility"))
+        .confirmationDialog(settings.t("مسح كل بياناتك من هذا الجهاز؟ لا يمكن التراجع.", "Clear all your data from this iPhone? This can't be undone."),
+                            isPresented: $confirmClear, titleVisibility: .visible) {
+            Button(settings.t("امسح", "Clear"), role: .destructive) {
+                if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
+                Keychain.delete("gemini.key")
+                cleared = true
+            }
+        }
     }
 }

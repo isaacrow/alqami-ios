@@ -314,6 +314,33 @@ nonisolated final class GeminiText: @unchecked Sendable {
         return nil
     }
 
+    /// A question about a photo (JPEG). Needs the visitor's own Gemini key (the live connection takes text only here).
+    func ask(_ prompt: String, jpeg: Data) async -> String? {
+        guard let key, !key.isEmpty,
+              let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent") else { return nil }
+        let body: [String: Any] = [
+            "systemInstruction": ["parts": [["text": instruction]]],
+            "contents": [["role": "user", "parts": [
+                ["inlineData": ["mimeType": "image/jpeg", "data": jpeg.base64EncodedString()]],
+                ["text": prompt],
+            ]]],
+            "generationConfig": ["temperature": 0.2, "maxOutputTokens": 700],
+        ]
+        var request = URLRequest(url: url, timeoutInterval: 45)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(key, forHTTPHeaderField: "x-goog-api-key")
+        guard let data = try? JSONSerialization.data(withJSONObject: body) else { return nil }
+        request.httpBody = data
+        guard let (reply, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: reply) as? [String: Any],
+              let parts = ((json["candidates"] as? [[String: Any]])?.first?["content"] as? [String: Any])?["parts"] as? [[String: Any]]
+        else { return nil }
+        let text = parts.compactMap { $0["text"] as? String }.joined().trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
+
     // MARK: REST (generateContent)
 
     private func rest(_ prompt: String, key: String) async -> String? {

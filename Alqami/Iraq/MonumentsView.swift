@@ -113,6 +113,7 @@ struct MonumentDetailView: View {
     /// The 3D viewer is taken down first, and the AR screen opens only once it's gone: a RealityKit view still
     /// alive under the AR screen leaves its camera black.
     @State private var viewerOff = false
+    @State private var thenNow = false
     @State private var showReality = false
     @State private var askGuide = false
 
@@ -161,6 +162,13 @@ struct MonumentDetailView: View {
                         }
                     }
                     .buttonStyle(.glass)
+                    if monument.image != nil {
+                        Button { thenNow = true } label: {
+                            Label(settings.t("الصورة فوق المكان", "Photo over the place"), systemImage: "photo.on.rectangle.angled")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.glass)
+                    }
                 }
                 .controlSize(.large)
                 .lineLimit(1)
@@ -203,6 +211,7 @@ struct MonumentDetailView: View {
         .background(Theme.background.ignoresSafeArea())
         .onChange(of: showAR) { _, open in if !open { viewerOff = false } }
         .fullScreenCover(isPresented: $showAR) { LifeSizeARView(item: placeable) }
+        .fullScreenCover(isPresented: $thenNow) { ThenNowView(monument: monument) }
         .fullScreenCover(isPresented: $showReality) { RealityModeView(focus: monument) }
         .sheet(isPresented: $askGuide) {
             NavigationStack { GuideChatView(persona: .alqami, topic: .monument(monument)) }

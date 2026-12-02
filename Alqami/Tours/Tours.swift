@@ -1,3 +1,4 @@
+import AVFoundation
 import FoundationModels
 import MediaPlayer
 import Translation
@@ -174,6 +175,8 @@ struct TourPlayerView: View {
     @Environment(ArtifactStore.self) private var artifacts
     @Environment(MonumentStore.self) private var monuments
     @State private var index = 0
+    @State private var speakerOK = false
+    @State private var askSpeaker = false
     @State private var narrator = Narrator()
     @State private var narration: TourNarration?
     @State private var spoken = ""
@@ -244,6 +247,17 @@ struct TourPlayerView: View {
         .padding(.top, Theme.Spacing.m)
         .background(Theme.background.ignoresSafeArea())
         .navigationTitle(tour.title.text(settings.language))
+        .confirmationDialog(settings.t("صِل سماعات لتبقى القاعة هادئة", "Connect headphones to keep the gallery quiet"),
+                            isPresented: $askSpeaker, titleVisibility: .visible) {
+            Button(settings.t("شغّل بصوت منخفض على السماعة", "Play quietly on the speaker")) {
+                speakerOK = true
+                try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+                play()
+            }
+            Button(settings.t("سأقرأ النص", "I'll read the transcript"), role: .cancel) {}
+        } message: {
+            Text(settings.t("النص المكتوب ظاهر تحت الصورة.", "The transcript is shown under the picture."))
+        }
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             if narration == nil { narration = TourNarration(language: settings.language) }
@@ -290,6 +304,11 @@ struct TourPlayerView: View {
     }
 
     private func play() {
+        // In a quiet gallery, ask before playing on the loudspeaker (once per tour).
+        if !Narrator.hasPrivateAudio, !speakerOK {
+            askSpeaker = true
+            return
+        }
         prayerPause = false
         playing = true
         Task { await speakStop() }
