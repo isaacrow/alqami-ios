@@ -14,11 +14,17 @@ struct LensHubView: View {
     @State private var showInscription = false
     @State private var showCompose = false
     @State private var showSky = false
+    @State private var showWorld = false
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: Theme.Spacing.l) {
+                    room(title: settings.t("عالم علقمي", "Alqami World"),
+                         text: settings.t("نوافذ علقمي تطفو حولك في غرفتك كما في Vision Pro: احملها بنظرك، قرّبها وأبعدها، رتّبها قوساً أو مسرحاً، اغمر نفسك في سماء، وارسم بالضوء في الهواء.",
+                                          "Alqami's windows float around you in your room, as on Vision Pro: carry them with your gaze, push and pull them, arrange them as an arc or a theater, blend in a sky, and draw with light in the air."),
+                         systemImage: "visionpro", prominent: true) { showWorld = true }
+
                     room(title: settings.t("عدسة المتحف", "Museum Lens"),
                          text: settings.t("وجّه الكاميرا نحو قطعة أو مخطوطة أو معلم أو ملصق QR: يعرض علقمي بطاقتها الكاملة عليها، ونموذجها ثلاثي الأبعاد فوق رمز QR.",
                                           "Point at an object, a manuscript page, a monument or a QR label: Alqami shows its full record on it, and its 3D model on the QR code."),
@@ -80,6 +86,7 @@ struct LensHubView: View {
             .sheet(isPresented: $showInscription) { InscriptionView() }
             .fullScreenCover(isPresented: $showCompose) { ComposeSceneView() }
             .fullScreenCover(isPresented: $showSky) { BabylonianSkyView() }
+            .fullScreenCover(isPresented: $showWorld) { WorldModeView() }
         }
     }
 
