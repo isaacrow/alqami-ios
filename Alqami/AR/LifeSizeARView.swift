@@ -152,6 +152,10 @@ struct LifeSizeARView: View {
                         model.toggleScale()
                     }
                     GlassIconButton(systemImage: "arrow.counterclockwise", label: settings.t("إعادة", "Reset")) { model.resetSize() }
+                    GlassIconButton(systemImage: model.scale == .giant ? "arrow.down.right.and.arrow.up.left" : "mountain.2",
+                                    label: model.scale == .giant ? settings.t("الحجم الحقيقي", "Real size") : settings.t("عملاق ×١٠", "Giant ×10")) {
+                        model.toggleGiant()
+                    }
                 }
                 if !model.isGeo, model.canGoOnSite(from: location.location) {
                     GlassIconButton(systemImage: "location.north.line", label: settings.t("في موقعه الحقيقي", "At the real site")) {
@@ -184,7 +188,8 @@ struct LifeSizeARView: View {
                     .glassEffect(.regular, in: .capsule)
             }
             if model.status == .placed {
-                Text(model.scale == .real ? settings.t("الحجم الحقيقي ١:١", "Real size 1:1") : settings.t("على الطاولة", "Tabletop"))
+                Text(model.scale == .real ? settings.t("الحجم الحقيقي ١:١", "Real size 1:1")
+                     : model.scale == .giant ? settings.t("عملاق ×١٠", "Giant ×10") : settings.t("على الطاولة", "Tabletop"))
                     .font(.caption2.weight(.semibold))
                     .padding(.horizontal, 10).padding(.vertical, 4)
                     .glassEffect(.regular, in: .capsule)

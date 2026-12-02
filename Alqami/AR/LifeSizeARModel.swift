@@ -38,7 +38,7 @@ final class LifeSizeARModel {
         case cameraDenied
     }
 
-    enum Scale: Equatable { case real, tabletop }
+    enum Scale: Equatable { case real, tabletop, giant }
 
     let item: Placeable
     private(set) var status: Status = .starting
@@ -341,6 +341,14 @@ final class LifeSizeARModel {
         holder.scale = simd_clamp(holder.scale * factor, SIMD3(repeating: 0.02), SIMD3(repeating: 3))
     }
 
+    /// Ten times its real size: walk beneath a statue's feet, stand inside a minaret's shadow.
+    func toggleGiant() {
+        scale = scale == .giant ? .real : .giant
+        toggleFigureOff()
+        rebuild()
+        UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+    }
+
     func toggleScale() {
         scale = scale == .real ? .tabletop : .real
         if scale == .tabletop { toggleFigureOff() }
@@ -356,8 +364,9 @@ final class LifeSizeARModel {
     private func rebuild() {
         guard let view, let source, let anchor else { return }
         holder?.removeFromParent()
-        let sizing: RealityToolkit.Sizing = scale == .real ? item.sizing : .fit(0.6)
+        let sizing: RealityToolkit.Sizing = scale == .tabletop ? .fit(0.6) : item.sizing
         let holder = RealityToolkit.holder(for: source.clone(recursive: true), sizing: sizing)
+        if scale == .giant { holder.scale *= 10 } // walk beneath it
         // Face the camera.
         let camera = view.cameraTransform.translation
         let here = anchor.position(relativeTo: nil)

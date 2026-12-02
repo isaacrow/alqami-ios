@@ -18,6 +18,7 @@ struct CatalogView: View {
     @State private var cards = false
     @State private var pose = false
     @State private var jar = false
+    @State private var hunt = false
     @State private var pilgrim = false
     @State private var tagged: String?
     @State private var nfc = NFCLabelReader()
@@ -58,6 +59,7 @@ struct CatalogView: View {
             .navigationDestination(isPresented: $cards) { ObjectCardsView() }
             .fullScreenCover(isPresented: $pose) { PoseGameView() }
             .fullScreenCover(isPresented: $jar) { JarPuzzleView() }
+            .fullScreenCover(isPresented: $hunt) { RelicHuntView() }
             .navigationDestination(isPresented: $pilgrim) { PilgrimHelpView() }
             .sheet(isPresented: $numberPad) {
                 NavigationStack { NumberLookupView { artifact in path.append(artifact) } }
@@ -89,6 +91,7 @@ struct CatalogView: View {
                         Button(settings.t("أصلح القطعة", "Mend the piece"), systemImage: "puzzlepiece") { mend = true }
                         Button(settings.t("قف كالتمثال", "Pose like the statue"), systemImage: "figure.stand") { pose = true }
                         Button(settings.t("أعد بناء الجرة", "Rebuild the jar"), systemImage: "cube.transparent") { jar = true }
+                        Button(settings.t("صيد الكنوز", "Relic hunt"), systemImage: "sparkle.magnifyingglass") { hunt = true }
                         Button(settings.t("بطاقاتي", "My cards"), systemImage: "rectangle.stack") { cards = true }
                         Button(settings.t("مساعدة الزائر", "Pilgrim help"), systemImage: "person.text.rectangle") { pilgrim = true }
                         Button(settings.t("المكتبة · قمر", "Library · Moon"), systemImage: "books.vertical") { library = true }

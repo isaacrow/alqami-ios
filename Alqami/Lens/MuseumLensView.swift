@@ -13,6 +13,7 @@ struct LensHubView: View {
     @State private var showMuseum = false
     @State private var showInscription = false
     @State private var showCompose = false
+    @State private var showSky = false
 
     var body: some View {
         NavigationStack {
@@ -48,6 +49,11 @@ struct LensHubView: View {
                                           "Choose pieces from the collection, arrange them in your room your way, then take a photo of your scene."),
                          systemImage: "square.3.layers.3d", prominent: false) { showCompose = true }
 
+                    room(title: settings.t("السماء البابلية", "The Babylonian sky"),
+                         text: settings.t("ارفع هاتفك نحو السماء، ليلاً أو نهاراً: نجوم الآن في أماكنها الحقيقية، بأسماء أبراجها البابلية كثور السماء والأسد والعقرب.",
+                                          "Hold your phone up to the sky, day or night: tonight's stars where they really are, named as Babylon named them: the Bull of Heaven, the Lion, the Scorpion."),
+                         systemImage: "moon.stars", prominent: false) { showSky = true }
+
                     room(title: settings.t("واقع معزز مشترك", "Shared AR"),
                          text: settings.t("مع من حولك: ضعوا قطعة أو معلماً، ويراه الجميع في المكان نفسه من هواتفهم، بلا إنترنت.",
                                           "With the people around you: place an object or a monument and everyone sees it in the same spot on their own phone, no internet needed."),
@@ -73,6 +79,7 @@ struct LensHubView: View {
             .fullScreenCover(isPresented: $showMuseum) { VirtualMuseumView() }
             .sheet(isPresented: $showInscription) { InscriptionView() }
             .fullScreenCover(isPresented: $showCompose) { ComposeSceneView() }
+            .fullScreenCover(isPresented: $showSky) { BabylonianSkyView() }
         }
     }
 
