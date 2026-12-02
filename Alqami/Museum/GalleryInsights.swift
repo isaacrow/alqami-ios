@@ -117,7 +117,21 @@ enum DwellLog {
         if let data = try? JSONEncoder().encode(all) { UserDefaults.standard.set(data, forKey: key) }
     }
 
-    static func clear() { UserDefaults.standard.removeObject(forKey: key) }
+    static func clear() {
+        UserDefaults.standard.removeObject(forKey: key)
+        UserDefaults.standard.removeObject(forKey: countsKey)
+    }
+
+    // Simple counts: Lens searches that found nothing, visit ratings.
+    private static let countsKey = "insights.counts"
+
+    static var counts: [String: Int] { UserDefaults.standard.dictionary(forKey: countsKey) as? [String: Int] ?? [:] }
+
+    static func count(_ name: String) {
+        var all = counts
+        all[name, default: 0] += 1
+        UserDefaults.standard.set(all, forKey: countsKey)
+    }
 }
 
 struct GalleryInsightsView: View {
@@ -131,6 +145,14 @@ struct GalleryInsightsView: View {
                 Text(settings.t("تُحسب على هذا الجهاز فقط ودون أي معرّف للزائر: كم مرة فُتحت كل قطعة وكم بقي الزوار معها.",
                                 "Counted on this device only, with no visitor identity: how often each object was opened and how long visitors stayed with it."))
                     .font(.footnote)
+            }
+            Section(settings.t("العدسة والتقييم", "Lens and ratings")) {
+                let counts = DwellLog.counts
+                LabeledContent(settings.t("بحث لم تتعرف فيه العدسة على شيء", "Lens searches with no match"), value: "\(counts["lens.miss"] ?? 0)")
+                let ratings = (1...5).map { counts["rating.\($0)"] ?? 0 }
+                let total = ratings.reduce(0, +)
+                LabeledContent(settings.t("تقييمات الزيارة", "Visit ratings"),
+                               value: total == 0 ? "—" : String(format: "%.1f / 5 · %d", Double(zip(1...5, ratings).map { $0 * $1 }.reduce(0, +)) / Double(total), total))
             }
             Section(settings.t("الأكثر جذباً", "Holding attention most")) {
                 if rows.isEmpty {

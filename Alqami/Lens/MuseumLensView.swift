@@ -122,6 +122,7 @@ struct MuseumLensView: View {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 if model?.guess == nil, model?.status == .looking { searching += 1 } else { searching = 0 }
+                if searching == 8 { DwellLog.count("lens.miss") } // for staff: which visits the Lens failed
             }
         }
         .sheet(isPresented: $numberPad) {

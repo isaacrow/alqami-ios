@@ -18,7 +18,9 @@ final class Narrator: NSObject, AVSpeechSynthesizerDelegate {
         synthesizer.stopSpeaking(at: .immediate)
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = VoiceLibrary.best(for: language)
-        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * (language == .ar ? 0.92 : 1)
+        let speed = Float(UserDefaults.standard.object(forKey: "narration.speed") as? Double ?? 1)
+        utterance.rate = min(AVSpeechUtteranceMaximumSpeechRate,
+                             AVSpeechUtteranceDefaultSpeechRate * (language == .ar ? 0.92 : 1) * (0.7 + 0.3 * speed))
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         try? AVAudioSession.sharedInstance().setActive(true)
         synthesizer.speak(utterance)

@@ -214,8 +214,12 @@ struct TourPlayerView: View {
                           systemImage: "moon.stars")
                         .font(.footnote).foregroundStyle(Theme.gold)
                 }
-                Button(settings.t("ترجمة", "Translate"), systemImage: "translate") { translating = true }
-                    .font(.footnote)
+                HStack {
+                    Button(settings.t("ترجمة", "Translate"), systemImage: "translate") { translating = true }
+                    Spacer()
+                    NarrationSpeedMenu()
+                }
+                .font(.footnote)
                     .translationPresentation(isPresented: $translating, text: spoken.isEmpty ? stop.recordText(settings.language) : spoken)
             }
             .padding(.horizontal, Theme.Spacing.l)
@@ -332,5 +336,24 @@ struct TourPlayerView: View {
                       sizing: .height(monument.realHeight), realHeight: monument.realHeight, site: monument.coordinate,
                       note: nil, load: { [monuments] in try await monuments.localModel(monument) })
         }
+    }
+}
+
+/// Narration speed, 0.75× to 2×: applies from the next sentence spoken, everywhere in the app.
+struct NarrationSpeedMenu: View {
+    @Environment(AppSettings.self) private var settings
+    @AppStorage("narration.speed") private var speed = 1.0
+
+    var body: some View {
+        Menu {
+            Picker(settings.t("سرعة الصوت", "Narration speed"), selection: $speed) {
+                ForEach([0.75, 1, 1.25, 1.5, 2], id: \.self) { value in
+                    Text(value.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(value)
+                }
+            }
+        } label: {
+            Label(speed.formatted(.number.precision(.fractionLength(0...2))) + "×", systemImage: "gauge.with.dots.needle.33percent")
+        }
+        .accessibilityLabel(settings.t("سرعة الصوت", "Narration speed"))
     }
 }

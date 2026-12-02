@@ -226,6 +226,7 @@ struct MyVisitView: View {
                         .buttonStyle(.glassProminent)
                         .controlSize(.large)
                     }
+                    VisitRating()
                 }
             }
             .padding(Theme.Spacing.l)
@@ -258,5 +259,37 @@ struct MyVisitView: View {
                     in: .rect(cornerRadius: Theme.cornerRadius))
         .overlay(RoundedRectangle(cornerRadius: Theme.cornerRadius).strokeBorder(Theme.gold.opacity(0.4)))
         .foregroundStyle(.white)
+    }
+}
+
+/// "How was your visit?": one tap, kept on this device for the museum's staff (no name, no account).
+struct VisitRating: View {
+    @Environment(AppSettings.self) private var settings
+    @AppStorage("visit.rated") private var ratedDay = ""
+
+    var body: some View {
+        VStack(spacing: Theme.Spacing.s) {
+            if ratedDay == Date.now.formatted(.iso8601.year().month().day()) {
+                Label(settings.t("شكراً لتقييمك", "Thank you for rating your visit"), systemImage: "checkmark.circle").foregroundStyle(Theme.gold)
+            } else {
+                Text(settings.t("كيف كانت زيارتك؟", "How was your visit?")).font(.headline)
+                HStack(spacing: Theme.Spacing.m) {
+                    ForEach(1...5, id: \.self) { stars in
+                        Button {
+                            DwellLog.count("rating.\(stars)")
+                            ratedDay = Date.now.formatted(.iso8601.year().month().day())
+                            UINotificationFeedbackGenerator().notificationOccurred(.success)
+                        } label: {
+                            Image(systemName: "star.fill").font(.title2).foregroundStyle(Theme.gold)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(settings.t("\(stars) من ٥", "\(stars) out of 5"))
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(Theme.Spacing.l)
+        .background(Theme.card, in: .rect(cornerRadius: Theme.cornerRadius))
     }
 }
