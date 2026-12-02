@@ -171,7 +171,7 @@ struct LifeSizeARView: View {
                     GlassIconButton(systemImage: model.speaking ? "speaker.slash" : "speaker.wave.2",
                                     label: settings.t("اسمعه من القطعة نفسها", "Hear it from the object")) { model.toggleVoice() }
                     if model.canOcclude {
-                        GlassIconButton(systemImage: model.occlusion ? "person.fill.viewfinder" : "person.viewfinder",
+                        GlassIconButton(systemImage: model.occlusion ? "person.2.fill" : "person.2",
                                         label: settings.t("الناس أمام النموذج", "People in front of the model")) { model.toggleOcclusion() }
                     }
                     if model.scale == .real, !model.isGeo {
