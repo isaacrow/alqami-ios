@@ -13,6 +13,7 @@ struct CatalogView: View {
     @State private var library = false
     @State private var museumMap = false
     @State private var quests = false
+    @State private var dig = false
     @State private var pilgrim = false
     @State private var tagged: String?
     @State private var nfc = NFCLabelReader()
@@ -47,6 +48,7 @@ struct CatalogView: View {
             .navigationDestination(isPresented: $library) { MoonLibraryView() }
             .navigationDestination(isPresented: $museumMap) { FloorPlanView() }
             .navigationDestination(isPresented: $quests) { QuestsView() }
+            .navigationDestination(isPresented: $dig) { ExcavationView() }
             .navigationDestination(isPresented: $pilgrim) { PilgrimHelpView() }
             .sheet(isPresented: $numberPad) {
                 NavigationStack { NumberLookupView { artifact in path.append(artifact) } }
@@ -74,6 +76,7 @@ struct CatalogView: View {
                         }
                         Button(settings.t("زيارتي", "My visit"), systemImage: "figure.walk") { myVisit = true }
                         Button(settings.t("مهمات للعائلة", "Family quests"), systemImage: "star.circle") { quests = true }
+                        Button(settings.t("احفر واكتشف", "Dig it up"), systemImage: "hammer") { dig = true }
                         Button(settings.t("مساعدة الزائر", "Pilgrim help"), systemImage: "person.text.rectangle") { pilgrim = true }
                         Button(settings.t("المكتبة · قمر", "Library · Moon"), systemImage: "books.vertical") { library = true }
                     } label: {

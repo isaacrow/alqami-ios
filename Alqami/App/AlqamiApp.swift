@@ -42,6 +42,7 @@ struct RootView: View {
     @Environment(MonumentStore.self) private var monuments
     @Environment(KioskController.self) private var kiosk
     @State private var linked: String?
+    @State private var beacons = GalleryBeacons()
 
     var body: some View {
         tabs
@@ -52,6 +53,15 @@ struct RootView: View {
                 }
             }
             .animation(.easeInOut(duration: 0.6), value: kiosk.attract)
+            // Standing at an exhibit's beacon: a card offers that object.
+            .overlay(alignment: .bottom) {
+                if let key = beacons.nearby, linked == nil, !kiosk.attract {
+                    NearbyBanner(key: key, open: { linked = key; beacons.nearby = nil }, dismiss: { beacons.nearby = nil })
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(.smooth, value: beacons.nearby)
+            .task { beacons.start() }
             // alqami://artifact/<id> and alqami://monument/<QID>: from the AR site, AR Quick Look's button, or a QR.
             .onOpenURL { url in linked = CodeResolver.key(for: url.absoluteString, artifacts: artifacts, monuments: monuments) }
             // A record opened from iPhone Search.

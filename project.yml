@@ -44,7 +44,7 @@ targets:
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         NSCameraUsageDescription: "علقمي يستخدم الكاميرا للتعرف على القطع الأثرية، ومسحها ثلاثياً، وعرض المعالم بحجمها الحقيقي. Alqami uses the camera to recognise artifacts, scan objects in 3D and show monuments at real size."
-        NSLocationWhenInUseUsageDescription: "لوضع المعلم في مكانه الحقيقي عندما تكون في موقعه. To place a monument where it really stands when you are at its site."
+        NSLocationWhenInUseUsageDescription: "لوضع المعلم في مكانه الحقيقي عندما تكون في موقعه. To place a monument where it really stands when you are at its site, and to notice the exhibit you are standing at."
         NSMicrophoneUsageDescription: "لتسأل المرشد بصوتك. To ask the guide with your voice."
         NSSpeechRecognitionUsageDescription: "لفهم سؤالك المنطوق على الجهاز. To understand your spoken question on the device."
         NSPhotoLibraryAddUsageDescription: "لحفظ صور الواقع المعزز. To save AR photos."

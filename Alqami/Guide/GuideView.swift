@@ -198,6 +198,7 @@ struct GuideChatView: View {
         .navigationTitle(persona.name(settings.language))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { GuideAudienceMenu() }
             if CharacterRig.rig(for: persona) != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(settings.t("في غرفتي", "In my room"), systemImage: "arkit") { showStage = true }
@@ -321,7 +322,7 @@ final class GuideChat {
         case .onDevice:
             guard let session, !session.isResponding else { return }
             do {
-                let reply = try await session.respond(to: question).content
+                let reply = try await session.respond(to: question + GuideAudience.current.hint).content
                 lines.append(Line(fromVisitor: false, text: reply, sources: search.takeSources()))
             } catch {
                 answerFromRecords(question)
@@ -330,7 +331,7 @@ final class GuideChat {
             // Retrieval first: the records that match go with the question, so Gemini answers from them.
             let records = search.find(question)
             let sources = search.takeSources()
-            let prompt = "Museum records (answer only from these, and the record you were given):\n\(records)\n\nVisitor's question: \(question)"
+            let prompt = "Museum records (answer only from these, and the record you were given):\n\(records)\n\nVisitor's question: \(question)\(GuideAudience.current.hint)"
             if let reply = await gemini?.ask(prompt), !reply.isEmpty {
                 lines.append(Line(fromVisitor: false, text: reply, sources: sources))
             } else {
@@ -435,5 +436,64 @@ nonisolated struct SearchCollectionTool: Tool {
 
     func call(arguments: Arguments) async throws -> String {
         await search.find(arguments.query)
+    }
+}
+
+/// Who the guide is talking to: the same records, told for a child, a visitor or a researcher.
+enum GuideAudience: String, CaseIterable, Identifiable {
+    case child, visitor, researcher
+    var id: String { rawValue }
+
+    static var current: GuideAudience {
+        GuideAudience(rawValue: UserDefaults.standard.string(forKey: "guide.audience") ?? "") ?? .visitor
+    }
+
+    func name(_ language: AppLanguage) -> String {
+        switch self {
+        case .child: language == .ar ? "طفل" : "A child"
+        case .visitor: language == .ar ? "زائر" : "A visitor"
+        case .researcher: language == .ar ? "باحث" : "A researcher"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .child: "figure.and.child.holdinghands"
+        case .visitor: "person"
+        case .researcher: "graduationcap"
+        }
+    }
+
+    /// Added to each question, so a change applies at once, mid-conversation.
+    var hint: String {
+        switch self {
+        case .child:
+            "
+
+(Answer for a child of about 8 to 12: simple words, two or three short sentences, one surprising detail. Still only from the records.)"
+        case .visitor: ""
+        case .researcher:
+            "
+
+(Answer for a researcher: precise, with the record's dating, material, dimensions, provenance and inventory number where present, and say plainly what the record does not state.)"
+        }
+    }
+}
+
+struct GuideAudienceMenu: View {
+    @Environment(AppSettings.self) private var settings
+    @AppStorage("guide.audience") private var audience = GuideAudience.visitor.rawValue
+
+    var body: some View {
+        Menu {
+            Picker(settings.t("أجب من أجل", "Answer for"), selection: $audience) {
+                ForEach(GuideAudience.allCases) { item in
+                    Label(item.name(settings.language), systemImage: item.systemImage).tag(item.rawValue)
+                }
+            }
+        } label: {
+            Image(systemName: (GuideAudience(rawValue: audience) ?? .visitor).systemImage)
+        }
+        .accessibilityLabel(settings.t("أجب من أجل", "Answer for"))
     }
 }

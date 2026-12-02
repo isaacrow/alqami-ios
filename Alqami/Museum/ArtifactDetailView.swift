@@ -10,6 +10,7 @@ struct ArtifactDetailView: View {
     /// The 3D viewer is taken down first, and the AR screen opens only once it's gone: a RealityKit view still
     /// alive under the AR screen leaves its camera black.
     @State private var viewerOff = false
+    @State private var openedAt = Date()
     @State private var askGuide = false
     @State private var speech = Narrator()
     /// Apple Intelligence writes a short spoken introduction from the record; else the record is read.
@@ -179,7 +180,15 @@ struct ArtifactDetailView: View {
             NavigationStack { GuideChatView(persona: .alqami, topic: .artifact(artifact)) }
         }
         .onDisappear { speech.stop() }
-        .onAppear { settings.markVisited(artifact.id) }
+        .onAppear {
+            settings.markVisited(artifact.id)
+            openedAt = Date()
+        }
+        .onDisappear {
+            // Not while an AR or reader screen covers this page: that's still time spent with the object.
+            guard !showAR, !reading, !fullScreen3D, !photo else { return }
+            DwellLog.record(artifact.id, seconds: Date().timeIntervalSince(openedAt))
+        }
     }
 
     /// Period, material, size and number at a glance.

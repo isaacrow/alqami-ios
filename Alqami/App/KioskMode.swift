@@ -181,6 +181,14 @@ struct KioskSetupView: View {
                                 "To leave: hold the logo on the welcome screen for 3 seconds and type the PIN. To lock the iPad completely, also turn on Guided Access in iPad Settings › Accessibility."))
             }
         }
+        .safeAreaInset(edge: .bottom) {
+            NavigationLink { GalleryInsightsView() } label: {
+                Label(settings.t("رؤى القاعات: ما الذي يجذب الزوار", "Gallery insights: what holds visitors"), systemImage: "chart.bar.xaxis")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glass)
+            .padding()
+        }
         .navigationTitle(settings.t("وضع الكشك للمتحف", "Museum kiosk mode"))
     }
 }
