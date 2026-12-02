@@ -468,14 +468,10 @@ enum GuideAudience: String, CaseIterable, Identifiable {
     var hint: String {
         switch self {
         case .child:
-            "
-
-(Answer for a child of about 8 to 12: simple words, two or three short sentences, one surprising detail. Still only from the records.)"
+            "\n\n(Answer for a child of about 8 to 12: simple words, two or three short sentences, one surprising detail. Still only from the records.)"
         case .visitor: ""
         case .researcher:
-            "
-
-(Answer for a researcher: precise, with the record's dating, material, dimensions, provenance and inventory number where present, and say plainly what the record does not state.)"
+            "\n\n(Answer for a researcher: precise, with the record's dating, material, dimensions, provenance and inventory number where present, and say plainly what the record does not state.)"
         }
     }
 }
