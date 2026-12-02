@@ -75,9 +75,7 @@ struct ArtifactDetailView: View {
                     .controlSize(.large)
                 }
 
-                Text(artifact.description.text(settings.language))
-                    .font(.body)
-                    .lineSpacing(4)
+                EasyReadText(text: artifact.description.text(settings.language))
                 // Apple's on-device translation (Arabic, English, Turkish, Hindi and more; not Persian or Urdu yet —
                 // the guide answers those through Gemini).
                 Button(settings.t("ترجمة إلى لغة أخرى", "Translate into another language"), systemImage: "translate") { translating = true }
@@ -355,5 +353,36 @@ struct ArtifactDetailView: View {
         )
         item.narration = "\(artifact.title.text(settings.language)). \(artifact.description.text(settings.language))"
         return item
+    }
+}
+
+/// An object's text, or with Easy read on, its first two sentences in larger type and the rest on request.
+struct EasyReadText: View {
+    let text: String
+    @Environment(AppSettings.self) private var settings
+    @AppStorage("a11y.easyRead") private var easyRead = false
+    @State private var more = false
+
+    private var short: String {
+        var sentences: [String] = []
+        text.enumerateSubstrings(in: text.startIndex..., options: .bySentences) { sentence, _, _, stop in
+            if let sentence { sentences.append(sentence.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            if sentences.count == 2 { stop = true }
+        }
+        return sentences.joined(separator: " ")
+    }
+
+    var body: some View {
+        if easyRead, !more, short.count < text.count {
+            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                Text(short).font(.title3).lineSpacing(6)
+                Button(settings.t("اقرأ المزيد", "Read more"), systemImage: "text.append") { more = true }
+                    .buttonStyle(.glass)
+            }
+        } else {
+            Text(text)
+                .font(easyRead ? .title3 : .body)
+                .lineSpacing(easyRead ? 6 : 4)
+        }
     }
 }

@@ -48,6 +48,7 @@ struct AccessibilitySettingsView: View {
     @Environment(AppSettings.self) private var settings
     @AppStorage("a11y.comfort") private var comfort = 0
     @AppStorage("a11y.describe") private var describe = 0
+    @AppStorage("a11y.easyRead") private var easyRead = false
 
     var body: some View {
         Form {
@@ -70,6 +71,12 @@ struct AccessibilitySettingsView: View {
             } footer: {
                 Text(settings.t("يصف لحظات الواقع المعزز بالصوت: ما وُضع وحجمه، وما تعرّفت عليه العدسة. «تلقائي» يعمل مع VoiceOver.",
                                 "Describes AR moments aloud: what was placed and how big, what the Lens recognised. Automatic turns it on with VoiceOver."))
+            }
+            Section {
+                Toggle(settings.t("قراءة سهلة", "Easy read"), isOn: $easyRead)
+            } footer: {
+                Text(settings.t("نصوص أقصر بخط أكبر في صفحات القطع: أول جملتين فقط، والباقي عند الطلب.",
+                                "Shorter text in larger type on object pages: the first two sentences, the rest on request."))
             }
             Section {
                 Label(settings.t("حجم النص يتبع إعداد iPhone (الإعدادات › تسهيلات الاستخدام › حجم النص).",

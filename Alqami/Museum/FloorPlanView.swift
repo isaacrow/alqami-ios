@@ -23,6 +23,8 @@ nonisolated struct FloorPlan: Decodable, Sendable {
         let w: Double
         let h: Double
         let prefixes: [String]?
+        /// Sensory notes from the museum: "loud", "dark", "crowded", "bright", "quiet".
+        let sensory: [String]?
     }
 
     let isSample: Bool?
@@ -200,6 +202,9 @@ private struct RoomSheet: View {
                 Label(room.name.text(settings.language), systemImage: room.systemImage)
                     .font(.title2.weight(.bold))
                     .foregroundStyle(room.color)
+                if let notes = room.sensory, !notes.isEmpty {
+                    SensoryNotes(notes: notes)
+                }
                 if floor != nil {
                     Button { guiding = true } label: {
                         Label(settings.t("خذني إلى هناك بالواقع المعزز", "Take me there in AR"), systemImage: "location.north.line.fill")
@@ -228,5 +233,45 @@ private struct RoomSheet: View {
         }
         .background(Theme.background.ignoresSafeArea())
         .navigationDestination(for: Artifact.self) { ArtifactDetailView(artifact: $0) }
+    }
+}
+
+/// The sensory guide for a room, for visitors who need to know before they go in.
+struct SensoryNotes: View {
+    let notes: [String]
+    @Environment(AppSettings.self) private var settings
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(settings.t("الدليل الحسّي", "Sensory guide")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            ForEach(notes, id: \.self) { note in
+                Label(text(note), systemImage: symbol(note)).font(.subheadline)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Theme.Spacing.m)
+        .background(Theme.card, in: .rect(cornerRadius: 14))
+    }
+
+    private func text(_ note: String) -> String {
+        switch note {
+        case "loud": settings.t("أصوات عالية", "Loud sounds")
+        case "dark": settings.t("إضاءة خافتة", "Dim lighting")
+        case "crowded": settings.t("مزدحمة غالباً", "Often crowded")
+        case "bright": settings.t("أضواء ساطعة أو وامضة", "Bright or flashing lights")
+        case "quiet": settings.t("مكان هادئ للاستراحة", "A quiet place to rest")
+        default: note
+        }
+    }
+
+    private func symbol(_ note: String) -> String {
+        switch note {
+        case "loud": "speaker.wave.3"
+        case "dark": "moon"
+        case "crowded": "person.3"
+        case "bright": "light.max"
+        case "quiet": "leaf"
+        default: "info.circle"
+        }
     }
 }
