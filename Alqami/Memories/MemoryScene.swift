@@ -214,6 +214,14 @@ enum MemoryScene {
         for row in 0..<(height - 1) {
             for column in 0..<(width - 1) {
                 let a = row * width + column, b = a + 1, c = a + width, d = c + 1
+                // Crumbling edges: near the photo's border, cells drop out at random, so the memory dissolves into the
+                // room instead of ending in a rectangle.
+                let u = Float(column) / Float(width - 1), v = Float(row) / Float(height - 1)
+                let edge = min(u, 1 - u, v, 1 - v)
+                if edge < 0.07 {
+                    let noise = Float((row &* 73_856_093 ^ column &* 19_349_663) & 1023) / 1023
+                    if noise > pow(edge / 0.07, 0.8) { continue }
+                }
                 for triangle in [(a, c, b), (b, c, d)] {
                     let depths = [z(triangle.0), z(triangle.1), z(triangle.2)]
                     guard let near = depths.min(), let far = depths.max(), far / near < 1.18 else { continue }

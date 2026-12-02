@@ -165,10 +165,6 @@ final class MemoryPortalModel {
         self.config = config
         view.session.run(config)
         ARCameraWatchdog.watch(view.session, configuration: config, view: view) { [weak self] in self?.cameraStuck = true }
-        view.environment.background = .color(.clear)
-        view.backgroundColor = .clear
-        view.isOpaque = false
-        view.layer.isOpaque = false
         handDelegate.onCamera = { [weak self] picture in self?.backdrop = UIImage(cgImage: picture) }
         anchor.addChild(stage)
         stage.isEnabled = false
@@ -209,7 +205,9 @@ final class MemoryPortalModel {
         do {
             let data = try Data(contentsOf: memory.url, options: .mappedIfSafe)
             let content = Entity()
-            let shaders = SplatRenderer.material() != nil
+            // The photo as a deep textured mesh (RealityKit's standard material, which shows the real picture on
+            // every iPhone). The custom splat shader drew only black dots on the owner's iPhone, so it's off.
+            let shaders = false
             var cloud: SplatCloud?
             if memory.isSplats {
                 let scene = try GaussianSplats.read(data)
@@ -241,6 +239,10 @@ final class MemoryPortalModel {
                     }.value
                 } else {
                     content.addChild(Self.lowered(try await MemoryScene.reliefEntity(image: prepared.image, depth: prepared.depth)))
+                    if let meters = prepared.depth?.meters, !meters.isEmpty {
+                        let sorted = meters.sorted()
+                        typicalDepth = max(sorted[sorted.count * 7 / 10], 1)
+                    }
                 }
             }
 

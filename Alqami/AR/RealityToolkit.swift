@@ -308,13 +308,9 @@ enum ARViewPool {
     /// The shared view, cleaned for a new screen; a fresh one if the shared view is already on screen (an AR
     /// screen opened from inside another).
     static func take() -> ARView {
-        if let view = shared, view.superview == nil {
-            reset(view)
-            CameraPicture.shared.attach(view)
-            return view
-        }
+        // A fresh view for every AR screen, exactly as Daldal does (whose camera picture is stable on the owner's
+        // iPhone); the shared one stays unused.
         let view = makeView()
-        if shared == nil { shared = view }
         CameraPicture.shared.attach(view)
         return view
     }

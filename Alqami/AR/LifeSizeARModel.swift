@@ -112,7 +112,6 @@ final class LifeSizeARModel {
         handDelegate.attach(to: view.session)
         // Always, from the start: RealityKit's own camera background has stayed black on visitors' iPhones while the
         // camera itself works (Reality mode, which draws the camera itself, shows it), so this screen draws it too.
-        drawCameraOurselves()
         hands.onDrag = { [weak self] delta in self?.handDrag(delta) }
 
         status = .loading

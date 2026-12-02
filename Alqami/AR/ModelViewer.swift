@@ -23,11 +23,10 @@ struct ModelViewer: View {
             if paused {
                 Image(systemName: "arkit").font(.largeTitle).foregroundStyle(Theme.gold.opacity(0.5))
             } else if let stage {
-                RealityView { content in
-                    content.camera = .virtual
-                    content.add(stage)
-                }
-                .realityViewCameraControls(.orbit)
+                // A plain ARView without the camera, as Daldal's AR screens use ARView: the app has no RealityView at
+                // all, because a RealityView used before an AR screen can leave its camera picture black (Apple's
+                // open RealityKit bug, FB22536529).
+                OrbitViewer(stage: stage)
             } else if let failure {
                 ContentUnavailableView(settings.t("لا يتوفر النموذج", "Model unavailable"),
                                        systemImage: "cube.transparent", description: Text(failure))
@@ -171,5 +170,70 @@ struct FullScreenModel: View {
                     .font(.footnote).glassPanel().padding(Theme.Spacing.xl)
             }
             .statusBarHidden()
+    }
+}
+
+/// The model on its stand, seen through an orbit camera: drag to turn around it, pinch to come closer, double-tap
+/// to go back to the start.
+private struct OrbitViewer: UIViewRepresentable {
+    let stage: Entity
+
+    func makeUIView(context: Context) -> ARView {
+        let view = ARView(frame: .zero, cameraMode: .nonAR, automaticallyConfigureSession: false)
+        view.environment.background = .color(.clear)
+        view.backgroundColor = .clear
+        view.isOpaque = false
+        let anchor = AnchorEntity(world: .zero)
+        anchor.addChild(stage)
+        let camera = PerspectiveCamera()
+        camera.camera.fieldOfViewInDegrees = 50
+        anchor.addChild(camera)
+        view.scene.addAnchor(anchor)
+        context.coordinator.camera = camera
+        context.coordinator.place()
+        view.addGestureRecognizer(UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan(_:))))
+        view.addGestureRecognizer(UIPinchGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pinch(_:))))
+        let double = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.reset))
+        double.numberOfTapsRequired = 2
+        view.addGestureRecognizer(double)
+        return view
+    }
+
+    func updateUIView(_ uiView: ARView, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator: NSObject {
+        weak var camera: PerspectiveCamera?
+        private var yaw: Float = 0.5
+        private var pitch: Float = 0.25
+        private var distance: Float = 6.2
+        private var startDistance: Float = 6.2
+
+        func place() {
+            let position = SIMD3(distance * sin(yaw) * cos(pitch), distance * sin(pitch), distance * cos(yaw) * cos(pitch))
+            camera?.look(at: .zero, from: position, relativeTo: nil)
+        }
+
+        @objc func pan(_ recognizer: UIPanGestureRecognizer) {
+            let delta = recognizer.translation(in: recognizer.view)
+            recognizer.setTranslation(.zero, in: recognizer.view)
+            yaw -= Float(delta.x) * 0.01
+            pitch = min(max(pitch + Float(delta.y) * 0.008, -1.2), 1.2)
+            place()
+        }
+
+        @objc func pinch(_ recognizer: UIPinchGestureRecognizer) {
+            if recognizer.state == .began { startDistance = distance }
+            distance = min(max(startDistance / Float(recognizer.scale), 2.5), 16)
+            place()
+        }
+
+        @objc func reset() {
+            yaw = 0.5
+            pitch = 0.25
+            distance = 6.2
+            place()
+        }
     }
 }

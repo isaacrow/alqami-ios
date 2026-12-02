@@ -182,10 +182,6 @@ final class VirtualMuseumModel {
         view.session.run(config)
         ARCameraWatchdog.watch(view.session, configuration: config, view: view) { [weak self] in self?.cameraStuck = true }
         // The camera picture drawn by the app itself (RealityKit's own camera background stays black on some iPhones).
-        view.environment.background = .color(.clear)
-        view.backgroundColor = .clear
-        view.isOpaque = false
-        view.layer.isOpaque = false
         handDelegate.onCamera = { [weak self] picture in self?.backdrop = UIImage(cgImage: picture) }
         handDelegate.onHand = { [weak self] reading in self?.hands.handle(reading) }
         handDelegate.attach(to: view.session)

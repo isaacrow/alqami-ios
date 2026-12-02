@@ -21,14 +21,52 @@ final class CameraPicture {
     @ObservationIgnored private var updates: (any Cancellable)?
     @ObservationIgnored private let renderer = CameraFrameRenderer()
 
+    /// True once this screen fell back to drawing the camera itself.
+    private(set) var drawing = false
+
+    /// Watches the screen: RealityKit's own camera feed is used (it's the stable one: no lag between the picture and
+    /// the models). Only if it shows black while the camera sees light does this take over and draw the picture.
     func attach(_ view: ARView) {
         detach()
         self.view = view
+        Task { [weak self, weak view] in
+            for _ in 0..<20 {
+                try? await Task.sleep(for: .milliseconds(200))
+                if view?.session.currentFrame != nil { break }
+            }
+            try? await Task.sleep(for: .milliseconds(1200))
+            guard let self, let view, self.view === view, let frame = view.session.currentFrame,
+                  FrameMeter.brightness(frame.capturedImage) > 0.08 else { return }
+            let shown = await withCheckedContinuation { (done: CheckedContinuation<Double, Never>) in
+                view.snapshot(saveToHDR: false) { image in done.resume(returning: image.map(Self.brightness) ?? -1) }
+            }
+            if shown >= 0, shown < 0.03 { self.takeOver(view) }
+        }
+    }
+
+    private func takeOver(_ view: ARView) {
+        drawing = true
         view.environment.background = .color(.clear)
         view.backgroundColor = .clear
         view.isOpaque = false
         view.layer.isOpaque = false
         updates = view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] _ in self?.tick() }
+    }
+
+    private static func brightness(_ image: UIImage) -> Double {
+        guard let cg = image.cgImage else { return -1 }
+        var pixels = [UInt8](repeating: 0, count: 64 * 4)
+        let drawn: Bool = pixels.withUnsafeMutableBytes { raw in
+            guard let context = CGContext(data: raw.baseAddress, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 32,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+            else { return false }
+            context.draw(cg, in: CGRect(x: 0, y: 0, width: 8, height: 8))
+            return true
+        }
+        guard drawn else { return -1 }
+        var sum = 0
+        for i in 0..<64 { sum += Int(pixels[i * 4]) + Int(pixels[i * 4 + 1]) + Int(pixels[i * 4 + 2]) }
+        return Double(sum) / (64 * 3 * 255)
     }
 
     /// Stops drawing, if this view is the one being drawn for.
@@ -41,6 +79,7 @@ final class CameraPicture {
         updates = nil
         view = nil
         image = nil
+        drawing = false
     }
 
     private func tick() {
