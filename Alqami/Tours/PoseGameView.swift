@@ -98,19 +98,21 @@ enum StatuePose: CaseIterable {
             let atChest = (near(left, chest, within: 0.4) + near(right, chest, within: 0.4)) / 2
             return together * 0.5 + atChest * 0.5
         case .kingWithOffering:
-            let raisedLeft = left.y > head.y ? 1 : max(0, 1 - (head.y - left.y) / 0.5)
-            let raisedRight = right.y > head.y ? 1 : max(0, 1 - (head.y - right.y) / 0.5)
-            let lowLeft = max(0, 1 - abs(left.y - (chest.y - 0.6)) / 0.4)
-            let lowRight = max(0, 1 - abs(right.y - (chest.y - 0.6)) / 0.4)
+            let raisedLeft: Float = left.y > head.y ? 1 : max(0, 1 - (head.y - left.y) / 0.5)
+            let raisedRight: Float = right.y > head.y ? 1 : max(0, 1 - (head.y - right.y) / 0.5)
+            let lowLeft: Float = max(0, 1 - abs(left.y - (chest.y - 0.6)) / 0.4)
+            let lowRight: Float = max(0, 1 - abs(right.y - (chest.y - 0.6)) / 0.4)
             return max(raisedLeft * lowRight, raisedRight * lowLeft)
         case .protector:
-            let spread = min(1, abs(left.x - right.x) / 1.4)
-            let level = (max(0, 1 - abs(left.y - chest.y) / 0.35) + max(0, 1 - abs(right.y - chest.y) / 0.35)) / 2
+            let spread: Float = min(1, abs(left.x - right.x) / 1.4)
+            let levelLeft: Float = max(0, 1 - abs(left.y - chest.y) / 0.35)
+            let levelRight: Float = max(0, 1 - abs(right.y - chest.y) / 0.35)
+            let level = (levelLeft + levelRight) / 2
             return spread * 0.6 + level * 0.4
         case .scribe:
             let atChest = max(near(left, chest, within: 0.45), near(right, chest, within: 0.45))
             let close = near(left, right, within: 0.4)
-            let apart = min(1, simd_distance(left, right) / 0.12)
+            let apart: Float = min(1, simd_distance(left, right) / 0.12)
             return atChest * 0.5 + close * apart * 0.5
         }
     }
