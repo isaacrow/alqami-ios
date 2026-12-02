@@ -10,10 +10,11 @@ enum AccessibilityPrefs {
 
     /// Less motion: no spinning models, particle bursts, floating dust or bobbing characters; gentle transitions.
     static var comfort: Bool {
+        if ThermalGuard.isHot { return true } // a warm iPhone gets the lighter effects too
         switch choice("a11y.comfort") {
-        case 1: true
-        case 2: false
-        default: UIAccessibility.isReduceMotionEnabled
+        case 1: return true
+        case 2: return false
+        default: return UIAccessibility.isReduceMotionEnabled
         }
     }
 

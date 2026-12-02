@@ -46,6 +46,9 @@ nonisolated struct AlqamiShortcuts: AppShortcutsProvider {
         AppShortcut(intent: AskAlqamiIntent(),
                     phrases: ["Ask \(.applicationName) about an object", "Tell me about an object in \(.applicationName)"],
                     shortTitle: "Ask about an object", systemImageName: "building.columns")
+        AppShortcut(intent: OpenObjectIntent(),
+                    phrases: ["Open \(\.$object) in \(.applicationName)", "Show me \(\.$object) in \(.applicationName)"],
+                    shortTitle: "Open an object", systemImageName: "cube")
         AppShortcut(intent: OpenAlqamiIntent(),
                     phrases: ["Open \(.applicationName)", "Start my \(.applicationName) visit"],
                     shortTitle: "Open Alqami", systemImageName: "viewfinder")

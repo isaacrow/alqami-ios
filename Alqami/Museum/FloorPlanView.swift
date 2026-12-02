@@ -31,7 +31,7 @@ nonisolated struct FloorPlan: Decodable, Sendable {
     let floors: [Floor]
 
     static func load() -> FloorPlan? {
-        guard let url = Bundle.main.url(forResource: "floorplan", withExtension: "json"),
+        guard let url = ContentFiles.url("floorplan", "json"),
               let data = try? Data(contentsOf: url) else { return nil }
         return try? JSONDecoder().decode(FloorPlan.self, from: data)
     }
@@ -71,6 +71,7 @@ struct FloorPlanView: View {
     @State private var floorIndex = 0
     @State private var selected: FloorPlan.Room?
     @State private var filter: String?
+    @State private var query = ""
 
     var body: some View {
         VStack(spacing: Theme.Spacing.m) {
@@ -100,10 +101,34 @@ struct FloorPlanView: View {
         .padding(.top, Theme.Spacing.m)
         .background(Theme.background.ignoresSafeArea())
         .navigationTitle(settings.t("خريطة المتحف", "Museum map"))
+        .searchable(text: $query, prompt: settings.t("ابحث عن قاعة أو قطعة أو خدمة", "Find a gallery, an object or a service"))
+        .onSubmit(of: .search) { find(query) }
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $selected) { room in
             NavigationStack { RoomSheet(room: room, floor: plan?.floors[min(floorIndex, max((plan?.floors.count ?? 1) - 1, 0))]) }
                 .presentationDetents([.medium, .large])
+        }
+    }
+
+    /// A room by name, or the gallery holding an object whose name matches.
+    private func find(_ text: String) {
+        guard let plan, !text.isEmpty else { return }
+        let needle = text.lowercased()
+        for (index, floor) in plan.floors.enumerated() {
+            if let room = floor.rooms.first(where: { $0.name.ar.contains(text) || $0.name.en.lowercased().contains(needle) }) {
+                floorIndex = index
+                selected = room
+                return
+            }
+        }
+        if let artifact = artifacts.artifacts.first(where: { $0.title.ar.contains(text) || $0.title.en.lowercased().contains(needle) }) {
+            for (index, floor) in plan.floors.enumerated() {
+                if let room = floor.rooms.first(where: { room in room.prefixes?.contains { artifact.id.hasPrefix($0) } == true }) {
+                    floorIndex = index
+                    selected = room
+                    return
+                }
+            }
         }
     }
 

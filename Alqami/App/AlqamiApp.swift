@@ -62,6 +62,10 @@ struct RootView: View {
             }
             .animation(.smooth, value: beacons.nearby)
             .task { beacons.start() }
+            .task {
+                DwellLog.count(settings.language == .ar ? "lang.ar" : "lang.en")
+                await ContentFiles.refresh()
+            }
             // alqami://artifact/<id> and alqami://monument/<QID>: from the AR site, AR Quick Look's button, or a QR.
             .onOpenURL { url in linked = CodeResolver.key(for: url.absoluteString, artifacts: artifacts, monuments: monuments) }
             // A record opened from iPhone Search.

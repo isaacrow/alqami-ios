@@ -143,6 +143,7 @@ struct ToursView: View {
                         Image(systemName: "wand.and.stars").foregroundStyle(Theme.gold)
                     }
                 }
+                MyTourRow()
             }
             ForEach(TourCatalog.tours(artifacts: artifacts, monuments: monuments)) { tour in
             NavigationLink {

@@ -28,7 +28,7 @@ final class GalleryBeacons: NSObject, CLLocationManagerDelegate {
     func start() {
         guard !started else { return }
         started = true
-        guard let url = Bundle.main.url(forResource: "beacons", withExtension: "json"),
+        guard let url = ContentFiles.url("beacons", "json"),
               let data = try? Data(contentsOf: url),
               let list = try? JSONDecoder().decode([Beacon].self, from: data), !list.isEmpty,
               CLLocationManager.isRangingAvailable() else { return }
@@ -149,6 +149,9 @@ struct GalleryInsightsView: View {
             Section(settings.t("العدسة والتقييم", "Lens and ratings")) {
                 let counts = DwellLog.counts
                 LabeledContent(settings.t("بحث لم تتعرف فيه العدسة على شيء", "Lens searches with no match"), value: "\(counts["lens.miss"] ?? 0)")
+                LabeledContent(settings.t("فتح شاشات الواقع المعزز", "AR screens opened"), value: "\(counts["ar.open"] ?? 0)")
+                LabeledContent(settings.t("جلسات بالعربية / بالإنجليزية", "Sessions in Arabic / English"),
+                               value: "\(counts["lang.ar"] ?? 0) / \(counts["lang.en"] ?? 0)")
                 let ratings = (1...5).map { counts["rating.\($0)"] ?? 0 }
                 let total = ratings.reduce(0, +)
                 LabeledContent(settings.t("تقييمات الزيارة", "Visit ratings"),

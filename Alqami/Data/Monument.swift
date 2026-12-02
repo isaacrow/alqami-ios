@@ -55,7 +55,7 @@ final class MonumentStore {
     static let onSiteRadius: CLLocationDistance = 1_500
 
     init(bundle: Bundle = .main) {
-        if let url = bundle.url(forResource: "iraq-monuments", withExtension: "json"),
+        if let url = ContentFiles.url("iraq-monuments", "json", bundle: bundle),
            let data = try? Data(contentsOf: url),
            let list = try? JSONDecoder().decode([Monument].self, from: data) {
             monuments = list.sorted { ($0.height ?? 0) > ($1.height ?? 0) }

@@ -45,6 +45,8 @@ final class CameraPicture {
 
     private func tick() {
         guard let frame = view?.session.currentFrame else { return }
+        // Warm iPhone: about half as many pictures.
+        if ThermalGuard.isHot, Int(frame.timestamp * 30) % 2 == 0 { return }
         let buffer = UncheckedBuffer(buffer: frame.capturedImage)
         renderer.render(buffer, at: frame.timestamp) { [weak self] picture in
             Task { @MainActor in
@@ -103,5 +105,7 @@ extension View {
             CameraPictureLayer()
             environment(\.layoutDirection, .leftToRight).ignoresSafeArea()
         }
+        .overlay(alignment: .bottom) { WarmNotice() }
+        .onAppear { DwellLog.count("ar.open") }
     }
 }

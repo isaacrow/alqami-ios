@@ -21,7 +21,7 @@ final class ArtifactStore {
 
     init(bundle: Bundle = .main) {
         let list: [Artifact]
-        if let url = bundle.url(forResource: "artifacts", withExtension: "json"),
+        if let url = ContentFiles.url("artifacts", "json", bundle: bundle),
            let data = try? Data(contentsOf: url),
            let decoded = try? JSONDecoder().decode([Artifact].self, from: data) {
             list = decoded
