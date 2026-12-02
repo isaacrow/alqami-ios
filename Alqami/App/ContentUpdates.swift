@@ -122,8 +122,8 @@ nonisolated struct ArtifactQuery: EntityStringQuery {
 }
 
 /// "Open the Lamassu in Alqami": opens that object's page.
-nonisolated struct OpenObjectIntent: AppIntent {
-    static let title: LocalizedStringResource = "Open a museum object"
+struct OpenObjectIntent: AppIntent {
+    nonisolated static let title: LocalizedStringResource = "Open a museum object"
 
     @Parameter(title: "Object")
     var object: ArtifactEntity
