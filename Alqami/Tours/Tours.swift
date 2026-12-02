@@ -176,6 +176,8 @@ struct TourPlayerView: View {
     @Environment(ArtifactStore.self) private var artifacts
     @Environment(MonumentStore.self) private var monuments
     @State private var index = 0
+    /// Shown for a moment when the tour picks up where the visitor left it.
+    @State private var resumedAt: Int?
     @State private var speakerOK = false
     @State private var askSpeaker = false
     @State private var narrator = Narrator()
@@ -262,6 +264,16 @@ struct TourPlayerView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             if narration == nil { narration = TourNarration(language: settings.language) }
+            // Pick up where the visitor left this tour (saved per tour on the device).
+            let saved = UserDefaults.standard.integer(forKey: "tour.progress.\(tour.id)")
+            if index == 0, saved > 0, saved < tour.stops.count {
+                index = saved
+                resumedAt = saved
+                Task {
+                    try? await Task.sleep(for: .seconds(5))
+                    resumedAt = nil
+                }
+            }
             registerLockScreen()
             narrator.onFinish = {
                 guard playing else { return }
@@ -269,7 +281,28 @@ struct TourPlayerView: View {
             }
         }
         .onChange(of: playing) { _, _ in updateNowPlaying() }
-        .onChange(of: index) { _, _ in
+        .overlay(alignment: .top) {
+            if let resumedAt {
+                HStack {
+                    Label(settings.t("تابعتَ من المحطة \(resumedAt + 1)", "Picked up at stop \(resumedAt + 1)"), systemImage: "arrow.uturn.forward")
+                    Button(settings.t("من البداية", "Start over")) {
+                        index = 0
+                        self.resumedAt = nil
+                    }
+                    .buttonStyle(.glass)
+                }
+                .font(.footnote.weight(.semibold))
+                .glassPanel()
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.smooth, value: resumedAt)
+        .onChange(of: index) { _, newValue in
+            if newValue >= tour.stops.count - 1 {
+                UserDefaults.standard.removeObject(forKey: "tour.progress.\(tour.id)")
+            } else {
+                UserDefaults.standard.set(newValue, forKey: "tour.progress.\(tour.id)")
+            }
             updateNowPlaying()
             spoken = ""
             narrator.stop()

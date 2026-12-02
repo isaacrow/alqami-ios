@@ -1,3 +1,4 @@
+import CoreLocation
 import CoreSpotlight
 import SwiftUI
 
@@ -43,6 +44,9 @@ struct RootView: View {
     @Environment(KioskController.self) private var kiosk
     @State private var linked: String?
     @State private var beacons = GalleryBeacons()
+    @Environment(LocationService.self) private var location
+    @State private var arrived: Monument?
+    @State private var greeted: [String: Date] = [:]
 
     var body: some View {
         tabs
@@ -62,6 +66,49 @@ struct RootView: View {
             }
             .animation(.smooth, value: beacons.nearby)
             .task { beacons.start() }
+            .task {
+                let status = CLLocationManager().authorizationStatus
+                if status == .authorizedWhenInUse || status == .authorizedAlways { location.start() }
+            }
+            .onChange(of: location.location) { _, here in
+                guard let here, arrived == nil else { return }
+                let near = monuments.monuments
+                    .map { ($0, here.distance(from: CLLocation(latitude: $0.latitude, longitude: $0.longitude))) }
+                    .filter { $0.1 < MonumentStore.onSiteRadius }
+                    .min { $0.1 < $1.1 }?.0
+                guard let near else { return }
+                if let last = greeted[near.id], Date().timeIntervalSince(last) < 6 * 3600 { return }
+                greeted[near.id] = Date()
+                arrived = near
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            }
+            .overlay(alignment: .top) {
+                if let monument = arrived, linked == nil, !kiosk.attract {
+                    HStack(spacing: Theme.Spacing.m) {
+                        Image(systemName: "location.north.circle.fill").font(.title2).foregroundStyle(Theme.gold)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(settings.t("أنت عند", "You're at")).font(.caption).foregroundStyle(.secondary)
+                            Text(monument.name(settings.language)).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            Text(settings.t("شاهده قائماً في مكانه بحجمه الحقيقي", "See it standing where it stood, at real size"))
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button(settings.t("افتح", "Open")) {
+                            linked = LensKey.monument(monument.id)
+                            arrived = nil
+                        }
+                        .buttonStyle(.glassProminent)
+                        Button { arrived = nil } label: { Image(systemName: "xmark") }
+                            .buttonStyle(.glass)
+                            .buttonBorderShape(.circle)
+                            .accessibilityLabel(settings.t("إغلاق", "Close"))
+                    }
+                    .glassPanel()
+                    .padding(.horizontal, Theme.Spacing.l)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .animation(.smooth, value: arrived?.id)
             .task {
                 DwellLog.count(settings.language == .ar ? "lang.ar" : "lang.en")
                 await ContentFiles.refresh()

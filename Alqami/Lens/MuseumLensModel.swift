@@ -188,6 +188,67 @@ final class MuseumLensModel {
         card.position = [0, 0.18, 0]
         anchor.addChild(card)
         add(anchor, key: match.key)
+        addTwin(to: anchor, key: match.key)
+    }
+
+    /// The object's hologram twin (from Alqami 8): its 3D model floats beside the real thing, joined to it by a glowing
+    /// line, turning slowly, with its period, material and size marked on its parts. Tap it for the record.
+    private func addTwin(to anchor: AnchorEntity, key: String) {
+        guard let view, let parsed = LensKey.parse(key), parsed.kind == "artifact",
+              let artifact = artifacts.artifact(id: parsed.id) else { return }
+        // Beside the object, to the visitor's right, a little up.
+        let right = view.cameraTransform.rotation.act([1, 0, 0])
+        let side = anchor.convert(direction: SIMD3(right.x, 0, right.z), from: nil)
+        let offset = (simd_length(side) > 0.001 ? normalize(side) : [1, 0, 0]) * 0.34 + SIMD3<Float>(0, 0.1, 0)
+        Task { [artifacts, language] in
+            guard let file = try? await artifacts.localModel(for: artifact), let model = try? await Entity(contentsOf: file) else { return }
+            let pivot = Entity()
+            pivot.position = offset
+            let holder = RealityToolkit.holder(for: model, sizing: .fit(0.2))
+            holder.name = "lens:\(key)"
+            holder.generateCollisionShapes(recursive: true)
+            pivot.addChild(holder)
+            anchor.addChild(pivot)
+
+            // The glowing line from the real object to its twin.
+            var glow = UnlitMaterial(color: UIColor(red: 1, green: 0.82, blue: 0.45, alpha: 1))
+            glow.blending = .transparent(opacity: 0.8)
+            let length = simd_length(offset)
+            let line = ModelEntity(mesh: .generateBox(width: 0.003, height: 0.003, depth: length, cornerRadius: 0.0015), materials: [glow])
+            line.position = offset / 2
+            line.look(at: offset, from: line.position, relativeTo: anchor)
+            anchor.addChild(line)
+
+            // Its parts marked: period at the top, material at the side, size at the base.
+            let bounds = holder.visualBounds(relativeTo: pivot)
+            var notes: [(String, SIMD3<Float>)] = [(artifact.period.text(language), [0, bounds.max.y + 0.03, 0])]
+            if let material = artifact.material {
+                notes.append((material.text(language), [bounds.max.x + 0.02, bounds.center.y, 0]))
+            }
+            if let dimensions = artifact.dimensions { notes.append((dimensions, [0, bounds.min.y - 0.02, 0])) }
+            for (text, position) in notes where !text.isEmpty {
+                let marker = RealityToolkit.pin()
+                marker.scale = SIMD3(repeating: 0.6)
+                marker.position = position
+                pivot.addChild(marker)
+                let label = RealityToolkit.label(String(text.prefix(40)))
+                label.position = position + [0, 0.018, 0]
+                pivot.addChild(label)
+            }
+
+            // Turning slowly, like a hologram on a stand.
+            if !AccessibilityPrefs.comfort {
+                let spin = OrbitAnimation(name: "twin", duration: 14, axis: [0, 1, 0], startTransform: holder.transform,
+                                          spinClockwise: false, orientToPath: true, rotationCount: 1,
+                                          bindTarget: .transform, repeatMode: .repeat)
+                if let resource = try? AnimationResource.generate(with: spin) { holder.playAnimation(resource) }
+            }
+            var start = pivot.transform
+            start.scale = SIMD3(repeating: 0.01)
+            let end = pivot.transform
+            pivot.transform = start
+            pivot.move(to: end, relativeTo: anchor, duration: 0.5, timingFunction: .easeOut)
+        }
     }
 
     private func handle(_ found: [DetectedAnchor]) {
@@ -213,6 +274,7 @@ final class MuseumLensModel {
             }
             anchor.addChild(card)
             add(anchor, key: item.name)
+            if !item.isImage { addTwin(to: anchor, key: item.name) }
         }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
     }

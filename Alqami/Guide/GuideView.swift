@@ -156,6 +156,7 @@ struct GuideChatView: View {
     @State private var draft = ""
     @State private var narrator = Narrator()
     @State private var showStage = false
+    @State private var playingClip: LectureHit?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -199,6 +200,12 @@ struct GuideChatView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { GuideAudienceMenu() }
+            if persona == .waili {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink { LectureSearchView() } label: { Image(systemName: "waveform.badge.magnifyingglass") }
+                        .accessibilityLabel(settings.t("محاضراته", "His lectures"))
+                }
+            }
             if CharacterRig.rig(for: persona) != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(settings.t("في غرفتي", "In my room"), systemImage: "arkit") { showStage = true }
@@ -206,6 +213,7 @@ struct GuideChatView: View {
             }
         }
         .fullScreenCover(isPresented: $showStage) { CharacterStageView(persona: persona) }
+        .sheet(item: $playingClip) { LecturePlayerSheet(hit: $0) }
         .onAppear {
             if chat == nil {
                 chat = GuideChat(persona: persona, topic: topic, artifacts: artifacts, monuments: monuments, language: settings.language, gemini: gemini)
@@ -224,6 +232,9 @@ struct GuideChatView: View {
                     Label(settings.t("من سجلات: ", "From the records of: ") + line.sources.joined(separator: " · "), systemImage: "books.vertical")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
+                }
+                ForEach(line.clips) { hit in
+                    LectureClipCard(hit: hit) { playingClip = hit }
                 }
             }
             .padding(Theme.Spacing.m)
@@ -255,6 +266,8 @@ final class GuideChat {
         let text: String
         /// The museum records the answer was drawn from.
         var sources: [String] = []
+        /// His own recorded words on the question (al-Waili): played from their second.
+        var clips: [LectureHit] = []
     }
 
     enum Route { case onDevice, gemini, records }
@@ -268,10 +281,12 @@ final class GuideChat {
     @ObservationIgnored private var gemini: GeminiText?
     @ObservationIgnored private let search: CollectionSearch
     @ObservationIgnored private let language: AppLanguage
+    @ObservationIgnored private let persona: Persona
 
     init(persona: Persona, topic: GuideTopic, artifacts: ArtifactStore, monuments: MonumentStore, language: AppLanguage,
          gemini settings: GeminiSettings? = nil) {
         self.language = language
+        self.persona = persona
         let ar = language == .ar
         search = CollectionSearch(artifacts: artifacts, monuments: monuments, language: language)
 
@@ -318,6 +333,17 @@ final class GuideChat {
         lines.append(Line(fromVisitor: true, text: question))
         thinking = true
         defer { thinking = false }
+        // Al-Waili answers with his own recorded words first (as the most trusted museum testimony systems do);
+        // the AI may only introduce them, never speak new words as him.
+        let clips = persona == .waili ? await LectureLibrary.shared.search(question, limit: 2) : []
+        let before = lines.count
+        defer { attach(clips, after: before) }
+        if persona == .waili, route == .records, let first = clips.first {
+            let ar = language == .ar
+            lines.append(Line(fromVisitor: false, text: ar ? "قال الشيخ في محاضرته «\(first.title)»:\n«\(first.text)»"
+                                                            : "In his lecture “\(first.title)” the Shaykh said (in Arabic):\n“\(first.text)”"))
+            return
+        }
         switch route {
         case .onDevice:
             guard let session, !session.isResponding else { return }
@@ -331,7 +357,9 @@ final class GuideChat {
             // Retrieval first: the records that match go with the question, so Gemini answers from them.
             let records = search.find(question)
             let sources = search.takeSources()
-            let prompt = "Museum records (answer only from these, and the record you were given):\n\(records)\n\nVisitor's question: \(question)\(GuideAudience.current.hint)"
+            let heard = clips.map { "- «\($0.title)» at \($0.time): \($0.text)" }.joined(separator: "\n")
+            let voice = clips.isEmpty ? "" : "\n\nThe Shaykh's own recorded words on this (machine transcript). Quote and point to them; never put new words, rulings or opinions in his mouth:\n\(heard)"
+            let prompt = "Museum records (answer only from these, and the record you were given):\n\(records)\(voice)\n\nVisitor's question: \(question)\(GuideAudience.current.hint)"
             if let reply = await gemini?.ask(prompt), !reply.isEmpty {
                 lines.append(Line(fromVisitor: false, text: reply, sources: sources))
             } else {
@@ -340,6 +368,12 @@ final class GuideChat {
         case .records:
             answerFromRecords(question)
         }
+    }
+
+    /// Puts his clips under the answer just given.
+    private func attach(_ clips: [LectureHit], after count: Int) {
+        guard !clips.isEmpty, lines.count > count, let last = lines.indices.last, !lines[last].fromVisitor else { return }
+        lines[last].clips = clips
     }
 
     /// No AI: the closest record, quoted. Always true, if less conversational.
