@@ -21,9 +21,6 @@ struct LifeSizeARView: View {
 
     var body: some View {
         ZStack {
-            if let backdrop = model.backdrop {
-                Image(uiImage: backdrop).resizable().scaledToFill().ignoresSafeArea().allowsHitTesting(false)
-            }
             LifeSizeContainer(model: model, fresh: attempt > 0)
                 .id(attempt)
                 .arSurface()

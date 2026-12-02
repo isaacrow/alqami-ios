@@ -23,9 +23,6 @@ struct MemoryPortalView: View {
 
     var body: some View {
         ZStack {
-            if let backdrop = model.backdrop {
-                Image(uiImage: backdrop).resizable().scaledToFill().ignoresSafeArea().allowsHitTesting(false)
-            }
             PortalContainer(model: model, memory: memory)
                 .arSurface()
                 .gesture(screenDrag)

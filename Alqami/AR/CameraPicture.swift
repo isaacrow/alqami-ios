@@ -90,9 +90,19 @@ nonisolated final class CameraFrameRenderer: @unchecked Sendable {
 /// The shared camera picture, filling the screen like the camera view does.
 struct CameraPictureLayer: View {
     var body: some View {
-        if let image = CameraPicture.shared.image {
-            Image(uiImage: image).resizable().scaledToFill().ignoresSafeArea().allowsHitTesting(false)
+        // Filling the screen without growing past it: a picture larger than the screen would widen the whole AR
+        // screen and push its panels and buttons off the edges.
+        GeometryReader { geometry in
+            if let image = CameraPicture.shared.image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                    .clipped()
+            }
         }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
     }
 }
 

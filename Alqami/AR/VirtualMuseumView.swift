@@ -21,9 +21,6 @@ struct VirtualMuseumView: View {
 
     var body: some View {
         ZStack {
-            if let backdrop = model.backdrop {
-                Image(uiImage: backdrop).resizable().scaledToFill().ignoresSafeArea().allowsHitTesting(false)
-            }
             MuseumContainer(model: model)
                 .arSurface()
                 .onTapGesture(coordinateSpace: .local) { point in
@@ -283,17 +280,37 @@ final class VirtualMuseumModel {
         let big = (real ?? 0) > 1.1
         let plinthHeight: Float = big ? 0.06 : 0.9
         var stone = PhysicallyBasedMaterial()
-        stone.baseColor = .init(tint: UIColor(red: 0.86, green: 0.82, blue: 0.74, alpha: 1))
-        stone.roughness = 0.8
-        let plinth = ModelEntity(mesh: .generateBox(width: 0.55, height: plinthHeight, depth: 0.55, cornerRadius: 0.02), materials: [stone])
+        stone.baseColor = .init(tint: UIColor(red: 0.78, green: 0.74, blue: 0.67, alpha: 1))
+        stone.roughness = 0.55
+        stone.clearcoat = 0.3
+        let plinth = ModelEntity(mesh: .generateBox(width: 0.5, height: plinthHeight, depth: 0.5, cornerRadius: 0.012), materials: [stone])
         plinth.position.y = plinthHeight / 2
         root.addChild(plinth)
+        var dark = PhysicallyBasedMaterial()
+        dark.baseColor = .init(tint: UIColor(red: 0.16, green: 0.12, blue: 0.09, alpha: 1))
+        dark.roughness = 0.4
+        let foot = ModelEntity(mesh: .generateBox(width: 0.58, height: 0.06, depth: 0.58, cornerRadius: 0.01), materials: [dark])
+        foot.position.y = 0.03
+        root.addChild(foot)
+        var gold = PhysicallyBasedMaterial()
+        gold.baseColor = .init(tint: UIColor(red: 0.85, green: 0.69, blue: 0.38, alpha: 1))
+        gold.metallic = 1.0
+        gold.roughness = 0.25
+        let cap = ModelEntity(mesh: .generateBox(width: 0.54, height: 0.018, depth: 0.54, cornerRadius: 0.006), materials: [gold])
+        cap.position.y = plinthHeight - 0.009
+        root.addChild(cap)
+        let plate = ModelEntity(mesh: .generatePlane(width: 0.44, height: 0.09, cornerRadius: 0.01), materials: [dark])
+        plate.position = [0, max(plinthHeight - 0.12, 0.08), 0.2505]
+        root.addChild(plate)
+        // A soft shadow round the plinth's foot.
+        RealityToolkit.addContactShadow(to: root)
 
         let sizing: RealityToolkit.Sizing = real.map { .largest(min($0, 3)) } ?? .fit(0.4)
         let piece = RealityToolkit.holder(for: entity, sizing: sizing)
         piece.position.y = plinthHeight
         piece.generateCollisionShapes(recursive: true)
         RealityToolkit.castShadows(piece)
+        RealityToolkit.addContactShadow(to: piece)
         root.addChild(piece)
 
         // A gold ring that lights up while the piece is in focus.
@@ -307,10 +324,10 @@ final class VirtualMuseumModel {
         let title = artifact.title.text(language)
         let text = ModelEntity(mesh: .generateText(String(title.prefix(34)), extrusionDepth: 0.001,
                                                    font: .systemFont(ofSize: 0.035, weight: .semibold),
-                                                   containerFrame: CGRect(x: -0.27, y: -0.05, width: 0.54, height: 0.1),
+                                                   containerFrame: CGRect(x: -0.21, y: -0.04, width: 0.42, height: 0.08),
                                                    alignment: .center, lineBreakMode: .byTruncatingTail),
-                               materials: [UnlitMaterial(color: UIColor(red: 0.2, green: 0.15, blue: 0.08, alpha: 1))])
-        text.position = [0, max(plinthHeight - 0.12, 0.02), 0.2801]
+                               materials: [UnlitMaterial(color: UIColor(red: 0.95, green: 0.8, blue: 0.48, alpha: 1))])
+        text.position = [0, max(plinthHeight - 0.12, 0.08), 0.2515]
         root.addChild(text)
         return Station(id: artifact.id, root: root, piece: piece, ring: ring, home: piece.transform)
     }
@@ -319,7 +336,7 @@ final class VirtualMuseumModel {
         var material = PhysicallyBasedMaterial()
         material.baseColor = .init(tint: UIColor(red: 0.18, green: 0.13, blue: 0.08, alpha: 1))
         material.roughness = 0.9
-        material.blending = .transparent(opacity: 0.55)
+        material.blending = .transparent(opacity: 0.3)
         let floor = ModelEntity(mesh: .generatePlane(width: 6, depth: 4.4, cornerRadius: 0.4), materials: [material])
         floor.position = [0, 0.002, -1.2]
         return floor

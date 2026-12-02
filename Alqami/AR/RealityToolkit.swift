@@ -45,6 +45,34 @@ enum RealityToolkit {
         return holder
     }
 
+    /// A soft dark pool under the object's base, so it sits on the real floor instead of floating. (RealityKit's own
+    /// grounding shadows need a surface to fall on, and the AR view is see-through over the app-drawn camera picture.)
+    static func addContactShadow(to holder: Entity) {
+        let bounds = holder.visualBounds(relativeTo: holder)
+        guard bounds.extents.x > 0, let texture = shadowTexture else { return }
+        let size = max(bounds.extents.x, bounds.extents.z) * 1.45
+        var material = UnlitMaterial()
+        material.color = .init(tint: .black, texture: .init(texture))
+        material.blending = .transparent(opacity: 0.85)
+        let shadow = ModelEntity(mesh: .generatePlane(width: size, depth: size), materials: [material])
+        shadow.name = "contact-shadow"
+        shadow.position = [bounds.center.x, bounds.min.y + bounds.extents.y * 0.002, bounds.center.z]
+        holder.addChild(shadow)
+    }
+
+    /// A radial falloff, dark in the middle, clear at the edge.
+    private static let shadowTexture: TextureResource? = {
+        let size = CGSize(width: 128, height: 128)
+        let image = UIGraphicsImageRenderer(size: size).image { context in
+            let colors = [UIColor(white: 0, alpha: 0.75).cgColor, UIColor(white: 0, alpha: 0.35).cgColor, UIColor(white: 0, alpha: 0).cgColor] as CFArray
+            guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.45, 1]) else { return }
+            context.cgContext.drawRadialGradient(gradient, startCenter: CGPoint(x: 64, y: 64), startRadius: 0,
+                                                 endCenter: CGPoint(x: 64, y: 64), endRadius: 64, options: [])
+        }
+        guard let cg = image.cgImage else { return nil }
+        return try? TextureResource.generate(from: cg, options: .init(semantic: .color))
+    }()
+
     /// Soft contact shadows under every mesh, so models sit on the real floor instead of floating.
     static func castShadows(_ entity: Entity) {
         if entity.components.has(ModelComponent.self) {
@@ -209,7 +237,8 @@ enum RealityToolkit {
         let config = ARWorldTrackingConfiguration()
         config.worldAlignment = heading ? .gravityAndHeading : .gravity
         config.planeDetection = [.horizontal]
-        // No environment texturing either: as close to Reality mode's session (whose camera shows) as placing allows.
+        // The room's own light and reflections on the models (environment probes), so metal, glaze and stone look real.
+        config.environmentTexturing = .automatic
         // Plain world tracking only. The richer options (LiDAR scene mesh, people segmentation) left the camera
         // picture black on visitors' iPhones while Reality mode's plain session showed it, so they are left off here;
         // Scan 3D & Mesh turns the mesh on for itself.

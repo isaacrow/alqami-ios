@@ -120,12 +120,16 @@ nonisolated struct SplatCloud: Sendable {
 
 /// Draws a splat cloud with the Metal shaders in SplatShaders.metal.
 enum SplatRenderer {
+    /// Four vertices per splat, all at its centre. uv0: the corner (-1...1). uv1.x: the splat's number (its texel in
+    /// the colour texture); uv1.y: radius in tenths of a millimetre (whole part) plus its arrival time (fraction).
+    /// (Colours go through a texture: RealityKit's custom shaders didn't receive LowLevelMesh vertex colours.)
     private struct Vertex {
         var position: SIMD3<Float>
-        var color: SIMD4<Float>
         var corner: SIMD2<Float>
         var info: SIMD2<Float>
     }
+
+    static let atlasWidth = 4096
 
     /// The splats' material, or nil when the shaders aren't available (then Memories falls back to the relief).
     static func material(progress: Float = 1, origin: SIMD3<Float> = .zero) -> CustomMaterial? {
@@ -142,22 +146,46 @@ enum SplatRenderer {
 
     static func entity(_ cloud: SplatCloud, material: CustomMaterial) throws -> ModelEntity {
         let count = cloud.count
+        let rows = max(1, (count + atlasWidth - 1) / atlasWidth)
+        // The colour texture: one texel per splat, sRGB, alpha = opacity.
+        var pixels = [UInt8](repeating: 0, count: atlasWidth * rows * 4)
+        func encode(_ linear: Float) -> UInt8 {
+            let c = max(0, min(1, linear))
+            let srgb = c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1 / 2.4) - 0.055
+            return UInt8((srgb * 255).rounded())
+        }
         var vertices = [Vertex]()
         vertices.reserveCapacity(count * 4)
         var indices = [UInt32]()
         indices.reserveCapacity(count * 6)
         let corners: [SIMD2<Float>] = [[-1, -1], [1, -1], [1, 1], [-1, 1]]
         for i in 0..<count {
+            let px = i % atlasWidth, py = i / atlasWidth
+            let color = cloud.colors[i]
+            let p = (py * atlasWidth + px) * 4
+            pixels[p] = encode(color.x)
+            pixels[p + 1] = encode(color.y)
+            pixels[p + 2] = encode(color.z)
+            pixels[p + 3] = UInt8(max(0, min(1, color.w)) * 255)
+            let packed = max(1, (cloud.radii[i] * 10_000).rounded()) + min(max(cloud.delays[i], 0), 0.6)
             let base = UInt32(vertices.count)
             for corner in corners {
-                vertices.append(Vertex(position: cloud.centers[i], color: cloud.colors[i], corner: corner,
-                                       info: SIMD2(cloud.radii[i], cloud.delays[i])))
+                vertices.append(Vertex(position: cloud.centers[i], corner: corner, info: SIMD2(Float(i), packed)))
             }
             indices += [base, base + 1, base + 2, base, base + 2, base + 3]
         }
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData),
+              let atlas = CGImage(width: atlasWidth, height: rows, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: atlasWidth * 4,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
+                                  provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+        else { throw CocoaError(.fileReadCorruptFile) }
+        let texture = try TextureResource.generate(from: atlas, options: .init(semantic: .color, mipmapsMode: .none))
+        var material = material
+        material.custom.texture = .init(texture)
+
         let attributes: [LowLevelMesh.Attribute] = [
             .init(semantic: .position, format: .float3, offset: MemoryLayout<Vertex>.offset(of: \.position)!),
-            .init(semantic: .color, format: .float4, offset: MemoryLayout<Vertex>.offset(of: \.color)!),
             .init(semantic: .uv0, format: .float2, offset: MemoryLayout<Vertex>.offset(of: \.corner)!),
             .init(semantic: .uv1, format: .float2, offset: MemoryLayout<Vertex>.offset(of: \.info)!),
         ]

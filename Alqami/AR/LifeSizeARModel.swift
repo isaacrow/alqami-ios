@@ -367,6 +367,7 @@ final class LifeSizeARModel {
         let sizing: RealityToolkit.Sizing = scale == .tabletop ? .fit(0.6) : item.sizing
         let holder = RealityToolkit.holder(for: source.clone(recursive: true), sizing: sizing)
         if scale == .giant { holder.scale *= 10 } // walk beneath it
+        RealityToolkit.addContactShadow(to: holder)
         // Face the camera.
         let camera = view.cameraTransform.translation
         let here = anchor.position(relativeTo: nil)

@@ -99,6 +99,7 @@ final class ComposeModel {
         let holder = RealityToolkit.holder(for: model, sizing: sizing)
         holder.generateCollisionShapes(recursive: true)
         RealityToolkit.castShadows(holder)
+        RealityToolkit.addContactShadow(to: holder)
         let center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
         let anchor: AnchorEntity
         if let hit = view.raycast(from: center, allowing: .estimatedPlane, alignment: .horizontal).first {
