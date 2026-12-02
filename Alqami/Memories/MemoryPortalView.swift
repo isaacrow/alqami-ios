@@ -5,8 +5,9 @@ import RealityKit
 import SwiftUI
 import UIKit
 
-/// "Walk into a memory", as in the Vision Pro demos made with Apple's SHARP: the photo pours out of the phone as a
-/// stream of soft splats and settles in front of you as a deep 3D window whose edges crumble into the room. Pinch
+/// "Walk into a memory", as in the Vision Pro demos made with Apple's SHARP, frame by frame: the photo pours out of
+/// the phone as a stream of soft splats into your hand, a small deep scene you hold and carry with your pinch. Open
+/// your fingers and it stays in the air there, opening out into a 3D window whose edges crumble into the room. Pinch
 /// (in the air, or spread two fingers on the screen), tap "Step inside", or simply walk into it, and it grows to life
 /// size around you, with the photo's camera where your eyes are. Then walk around inside the moment.
 ///
@@ -22,6 +23,9 @@ struct MemoryPortalView: View {
 
     var body: some View {
         ZStack {
+            if let backdrop = model.backdrop {
+                Image(uiImage: backdrop).resizable().scaledToFill().ignoresSafeArea().allowsHitTesting(false)
+            }
             PortalContainer(model: model, memory: memory)
                 .arSurface()
                 .gesture(screenDrag)
@@ -48,6 +52,13 @@ struct MemoryPortalView: View {
         }
         .overlay(alignment: .bottom) {
             HStack(spacing: Theme.Spacing.m) {
+                if model.status == .holding {
+                    Button { model.deploy() } label: {
+                        Label(settings.t("ضعها هنا", "Place it here"), systemImage: "hand.point.up.left.and.text").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.large)
+                }
                 if model.status == .window {
                     Button { model.stepInside() } label: {
                         Label(settings.t("ادخل الذكرى", "Step inside"), systemImage: "figure.walk").frame(maxWidth: .infinity)
@@ -105,6 +116,9 @@ struct MemoryPortalView: View {
         switch model.status {
         case .building: return settings.t("تحويل الصورة إلى مشهد ثلاثي الأبعاد عميق…", "Turning the photo into a deep 3D scene…")
         case .arriving: return settings.t("الذكرى تخرج من هاتفك…", "The memory is pouring out of your phone…")
+        case .holding:
+            return settings.t("الذكرى في يدك. اقرص بإصبعيك لتمسكها وحرّك يدك، ثم افتح أصابعك لتضعها في الهواء.",
+                              "The memory is in your hand. Pinch to hold it and move your hand, then let go to leave it in the air.")
         case .window:
             return settings.t("امشِ نحوها لتدخل، أو اقرص في الهواء. حرّك يدك لتديرها أو تكبّرها.",
                               "Walk into it to enter, or pinch in the air. Move your hand to turn or enlarge it.")
@@ -119,12 +133,14 @@ struct MemoryPortalView: View {
 
 @Observable
 final class MemoryPortalModel {
-    enum Status: Equatable { case building, arriving, window, growing, inside, failed(String) }
+    enum Status: Equatable { case building, arriving, holding, window, growing, inside, failed(String) }
 
     private(set) var status: Status = .building
     private(set) var source: MemoryScene.Source?
     private(set) var cameraStuck = false
     private(set) var flash = false
+    /// The camera picture, drawn by the app itself (RealityKit's own camera background stays black on some iPhones).
+    private(set) var backdrop: UIImage?
     var dustOn = true { didSet { dust?.isEnabled = dustOn && status == .inside } }
     let hands = HandGestures()
 
@@ -142,6 +158,9 @@ final class MemoryPortalModel {
     @ObservationIgnored private var typicalDepth: Float = 4
     @ObservationIgnored private var windowScale: Float = 0.25
     @ObservationIgnored private var lastLocalZ: Float?
+    @ObservationIgnored private var holdScale: Float = 0.08
+    @ObservationIgnored private var wasPinched = false
+    @ObservationIgnored private var heldYaw: Float = 0
 
     func start(in view: ARView, memory: Memory) {
         self.view = view
@@ -149,6 +168,12 @@ final class MemoryPortalModel {
         self.config = config
         view.session.run(config)
         ARCameraWatchdog.watch(view.session, configuration: config, view: view) { [weak self] in self?.cameraStuck = true }
+        view.environment.background = .color(.clear)
+        view.backgroundColor = .clear
+        view.isOpaque = false
+        view.layer.isOpaque = false
+        handDelegate.backdrop.isOn = true
+        handDelegate.onCamera = { [weak self] picture in self?.backdrop = UIImage(cgImage: picture) }
         anchor.addChild(stage)
         stage.isEnabled = false
         view.scene.addAnchor(anchor)
@@ -162,6 +187,10 @@ final class MemoryPortalModel {
             guard let self else { return }
             if status == .window { stepInside() } else if status == .inside { stepOut() }
         }
+        hands.onDrag = { [weak self] delta in
+            guard let self, status != .holding else { return } // while held, the hand itself carries it
+            adjust(CGVector(dx: delta.dx, dy: delta.dy))
+        }
         Task { await build(memory) }
     }
 
@@ -173,6 +202,7 @@ final class MemoryPortalModel {
     }
 
     func stop() {
+        handDelegate.backdrop.isOn = false
         update?.cancel()
         view?.session.pause()
     }
@@ -251,7 +281,10 @@ final class MemoryPortalModel {
             try? await Task.sleep(for: .milliseconds(150))
         }
         windowScale = 1.1 / typicalDepth
-        stage.setTransformMatrix(windowPose().matrix, relativeTo: nil)
+        // Small enough to hold: about 30 cm across, half an arm's length away.
+        holdScale = 0.3 / typicalDepth
+        heldYaw = Self.yaw(of: view.cameraTransform)
+        stage.setTransformMatrix(holdPose(at: nil).matrix, relativeTo: nil)
         stage.isEnabled = true
         // Where the splats fly out from: the phone itself, a little below the eye.
         let phone = view.cameraTransform.translation + SIMD3(0, -0.12, 0)
@@ -260,9 +293,63 @@ final class MemoryPortalModel {
         material?.custom.value = SIMD4(comfort ? 1 : 0, origin.x, origin.y, origin.z)
         applyMaterial()
         progress = comfort ? 1 : 0
-        status = comfort ? .window : .arriving
+        status = comfort ? .holding : .arriving
         UIImpactFeedbackGenerator(style: .soft).impactOccurred()
-        AccessibilityPrefs.describe(ar: "خرجت الذكرى أمامك. امشِ نحوها لتدخلها.", en: "The memory is in front of you. Walk into it to enter.")
+        AccessibilityPrefs.describe(ar: "الذكرى في يدك. افتح أصابعك لتضعها.", en: "The memory is in your hand. Let go to place it.")
+    }
+
+    /// Held in the hand: where the visitor's pinch is on screen, half an arm's length out; else just below the
+    /// middle of the screen, like something held up in front of the phone.
+    private func holdPose(at screenPoint: CGPoint?) -> Transform {
+        guard let view else { return Transform() }
+        let size = view.bounds.size
+        let point = screenPoint ?? CGPoint(x: size.width / 2, y: size.height * 0.58)
+        let camera = view.cameraTransform
+        var position = camera.translation
+        if let ray = view.ray(through: point) {
+            position = ray.origin + normalize(ray.direction) * 0.45
+        }
+        // Its middle (half its depth in) sits at the hand.
+        let forward = SIMD3<Float>(-sin(heldYaw), 0, -cos(heldYaw))
+        position -= forward * (typicalDepth * holdScale * 0.5)
+        return Transform(scale: SIMD3(repeating: holdScale), rotation: simd_quatf(angle: heldYaw, axis: [0, 1, 0]), translation: position)
+    }
+
+    /// Every frame while held: it follows the pinching hand smoothly, and opening the fingers lets it go.
+    private func carry() {
+        guard let view else { return }
+        let reading = hands.hand
+        let size = view.bounds.size
+        let pinched = reading?.pinched == true
+        let point = pinched ? reading.map { CGPoint(x: $0.point.x * size.width, y: $0.point.y * size.height) } : nil
+        if pinched || !wasPinched {
+            heldYaw = heldYaw + (Self.yaw(of: view.cameraTransform) - heldYaw) * 0.08
+            let target = holdPose(at: point)
+            var now = stage.transform
+            now.translation += (target.translation - now.translation) * 0.25
+            now.scale += (target.scale - now.scale) * 0.2
+            now.rotation = simd_slerp(now.rotation, target.rotation, 0.2)
+            stage.transform = now
+        }
+        if status == .holding, wasPinched, !pinched, reading != nil {
+            deploy() // fingers opened: let it go where it is
+        }
+        wasPinched = pinched
+    }
+
+    /// Lets go of the memory: it stays in the air where it was and opens out to a window.
+    func deploy() {
+        guard status == .holding || status == .arriving else { return }
+        status = .window
+        lastLocalZ = nil
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        AccessibilityPrefs.describe(ar: "وُضعت الذكرى. امشِ إليها لتدخلها.", en: "The memory is placed. Walk into it to enter.")
+        let forward = SIMD3<Float>(-sin(heldYaw), 0, -cos(heldYaw))
+        // Open out from where it was held: its near edge stays put, the rest grows away from the visitor.
+        let near = stage.position(relativeTo: nil)
+        let opened = Transform(scale: SIMD3(repeating: windowScale), rotation: simd_quatf(angle: heldYaw, axis: [0, 1, 0]),
+                               translation: near + forward * 0.15 + SIMD3(0, -0.04, 0))
+        stage.move(to: opened, relativeTo: nil, duration: AccessibilityPrefs.comfort ? 0.4 : 1.1, timingFunction: .easeOut)
     }
 
     /// Just ahead, a little low, at window size, facing the way the visitor looks.
@@ -338,6 +425,10 @@ final class MemoryPortalModel {
 
     /// Sideways turns the memory; up and down resizes the window, or, inside, brings the memory nearer or farther.
     func adjust(_ delta: CGVector) {
+        if status == .holding {
+            heldYaw += Float(delta.dx) * 4
+            return
+        }
         guard status == .window || status == .inside else { return }
         stage.orientation = simd_quatf(angle: Float(delta.dx) * 4, axis: [0, 1, 0]) * stage.orientation
         if status == .inside {
@@ -362,8 +453,9 @@ final class MemoryPortalModel {
             progress = min(1, progress + delta / 2.6)
             material?.custom.value.x = progress
             applyMaterial()
-            if progress >= 1 { status = .window }
+            if progress >= 1 { status = .holding }
         }
+        if status == .arriving || status == .holding { carry() }
         if status == .window {
             // Walking into the window takes you inside, like stepping into the photo.
             let local = stage.convert(position: view.cameraTransform.translation, from: nil)
