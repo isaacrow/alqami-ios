@@ -13,6 +13,7 @@ struct ArtifactDetailView: View {
     @State private var openedAt = Date()
     @State private var comparing = false
     @State private var touching = false
+    @State private var depthMode = false
     @State private var askGuide = false
     @State private var speech = Narrator()
     /// Apple Intelligence writes a short spoken introduction from the record; else the record is read.
@@ -42,7 +43,7 @@ struct ArtifactDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-                ModelViewer(paused: viewerOff || showAR || fullScreen3D || comparing) { try await store.localModel(for: artifact) }
+                ModelViewer(paused: viewerOff || showAR || fullScreen3D || comparing || depthMode) { try await store.localModel(for: artifact) }
                     .frame(height: 360)
                     .clipShape(.rect(cornerRadius: Theme.cornerRadius))
                     .overlay(alignment: .bottomLeading) {
@@ -161,6 +162,7 @@ struct ArtifactDetailView: View {
         .fullScreenCover(isPresented: $reading) { ManuscriptReaderView(artifact: artifact) }
         .fullScreenCover(isPresented: $comparing) { CompareView(artifact: artifact) }
         .fullScreenCover(isPresented: $touching) { TouchExploreView(artifact: artifact) }
+        .fullScreenCover(isPresented: $depthMode) { DepthPhotoView(artifact: artifact) }
         .fullScreenCover(isPresented: $photo) {
             LiveTextPhotoView(url: artifact.pageImageURL, title: artifact.title.text(settings.language))
         }
@@ -188,7 +190,7 @@ struct ArtifactDetailView: View {
         }
         .onDisappear {
             // Not while an AR or reader screen covers this page: that's still time spent with the object.
-            guard !showAR, !reading, !fullScreen3D, !photo, !comparing, !touching else { return }
+            guard !showAR, !reading, !fullScreen3D, !photo, !comparing, !touching, !depthMode else { return }
             DwellLog.record(artifact.id, seconds: Date().timeIntervalSince(openedAt))
         }
     }
@@ -290,6 +292,9 @@ struct ArtifactDetailView: View {
                     .accessibilityLabel(settings.t("قارن الصورة بالنموذج", "Compare photo and model"))
                     Button { touching = true } label: {
                         Label(settings.t("المس لتحسّ", "Touch to feel"), systemImage: "hand.point.up.braille").frame(maxWidth: .infinity)
+                    }
+                    Button { depthMode = true } label: {
+                        Label(settings.t("عمق ثلاثي", "3D depth"), systemImage: "square.3.layers.3d").frame(maxWidth: .infinity)
                     }
                 }
                 .buttonStyle(.glass)

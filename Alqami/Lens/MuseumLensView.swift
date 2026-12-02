@@ -15,6 +15,7 @@ struct LensHubView: View {
     @State private var showCompose = false
     @State private var showSky = false
     @State private var showWorld = false
+    @State private var showDepth = false
 
     var body: some View {
         NavigationStack {
@@ -24,6 +25,11 @@ struct LensHubView: View {
                          text: settings.t("نوافذ علقمي تطفو حولك في غرفتك كما في Vision Pro: احملها بنظرك، قرّبها وأبعدها، رتّبها قوساً أو مسرحاً، اغمر نفسك في سماء، وارسم بالضوء في الهواء.",
                                           "Alqami's windows float around you in your room, as on Vision Pro: carry them with your gaze, push and pull them, arrange them as an arc or a theater, blend in a sky, and draw with light in the air."),
                          systemImage: "visionpro", prominent: true) { showWorld = true }
+
+                    room(title: settings.t("العمق الحي ثلاثي الأبعاد", "Live 3D depth"),
+                         text: settings.t("يرى الهاتف عمق العالم أمامك مباشرة: القريب ذهبي والبعيد أزرق. التقط فيتجمّد المشهد مجسماً حقيقياً تتجوّل حوله.",
+                                          "See the real world's depth live: near things gold, far ones blue. Capture, and the scene freezes into a real 3D model you can walk around."),
+                         systemImage: "square.3.layers.3d", prominent: false) { showDepth = true }
 
                     room(title: settings.t("عدسة المتحف", "Museum Lens"),
                          text: settings.t("وجّه الكاميرا نحو قطعة أو مخطوطة أو معلم أو ملصق QR: يعرض علقمي بطاقتها الكاملة عليها، ونموذجها ثلاثي الأبعاد فوق رمز QR.",
@@ -87,6 +93,7 @@ struct LensHubView: View {
             .fullScreenCover(isPresented: $showCompose) { ComposeSceneView() }
             .fullScreenCover(isPresented: $showSky) { BabylonianSkyView() }
             .fullScreenCover(isPresented: $showWorld) { WorldModeView() }
+            .fullScreenCover(isPresented: $showDepth) { LiveDepthView() }
         }
     }
 

@@ -175,7 +175,7 @@ struct FullScreenModel: View {
 
 /// The model on its stand, seen through an orbit camera: drag to turn around it, pinch to come closer, double-tap
 /// to go back to the start.
-private struct OrbitViewer: UIViewRepresentable {
+struct OrbitViewer: UIViewRepresentable {
     let stage: Entity
 
     func makeUIView(context: Context) -> ARView {

@@ -11,6 +11,7 @@ import UIKit
 struct JarPuzzleView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AppSettings.self) private var settings
+    @Environment(ArtifactStore.self) private var store
     @State private var model = JarPuzzleModel()
 
     var body: some View {
@@ -23,7 +24,7 @@ struct JarPuzzleView: View {
         .overlay(alignment: .top) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(settings.t("أعد بناء الجرة", "Rebuild the jar")).font(.headline)
+                    Text(model.objectTitle ?? settings.t("أعد بناء الجرة", "Rebuild the jar")).font(.headline).lineLimit(2)
                     Text(statusText).font(.caption).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -49,6 +50,10 @@ struct JarPuzzleView: View {
             .padding(Theme.Spacing.l)
         }
         .animation(.smooth, value: model.status)
+        .onAppear {
+            model.store = store
+            model.language = settings.language
+        }
         .onDisappear { model.stop() }
         .statusBarHidden()
     }
@@ -74,6 +79,10 @@ final class JarPuzzleModel {
     private(set) var status: Status = .aim
     private(set) var placed = 0
     private(set) var holding = false
+    /// The real object being mended, when it is one.
+    private(set) var objectTitle: String?
+    @ObservationIgnored var store: ArtifactStore?
+    @ObservationIgnored var language: AppLanguage = .ar
     let hands = HandGestures()
 
     private struct Shard {
@@ -149,15 +158,63 @@ final class JarPuzzleModel {
         anchor.addChild(floor)
 
         anchor.addChild(jar)
-        jar.addChild(Self.ghost())
-        shards = Self.makeShards()
-        for shard in shards { jar.addChild(shard.entity) }
         status = .standing
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         Task {
+            // A real vessel from the collection, broken along its own surface; else the drawn jar.
+            if await !setUpRealObject() {
+                jar.addChild(Self.ghost())
+                shards = Self.makeShards()
+                for shard in shards { jar.addChild(shard.entity) }
+            }
             try? await Task.sleep(for: .seconds(1.2))
             breakJar()
         }
+    }
+
+    /// Jars, pots, bowls and vessels that have a 3D model.
+    private func setUpRealObject() async -> Bool {
+        guard let store else { return false }
+        let words = ["jar", "vessel", "vase", "bowl", "pot", "jug", "ewer", "cup", "جرة", "إناء", "قدر", "وعاء", "إبريق", "كأس"]
+        let vessels = store.artifacts.filter { artifact in
+            store.lensReady.contains(artifact.id)
+                && words.contains { artifact.title.en.lowercased().contains($0) || artifact.title.ar.contains($0) }
+        }
+        guard let artifact = vessels.randomElement(),
+              let url = try? await store.localModel(for: artifact), let model = try? await Entity(contentsOf: url) else { return false }
+        let holder = RealityToolkit.holder(for: model, sizing: .fit(0.36))
+        jar.addChild(holder)
+        let pieces = ModelShatter.shards(of: holder, sectors: 4, bands: 2)
+        guard pieces.count >= 4 else {
+            holder.removeFromParent()
+            return false
+        }
+        // The whole object stays as a faint gold ghost showing where each shard goes.
+        var ghost = UnlitMaterial(color: UIColor(red: 0.95, green: 0.78, blue: 0.4, alpha: 1))
+        ghost.blending = .transparent(opacity: 0.16)
+        Self.paint(holder, with: ghost)
+        holder.components.remove(CollisionComponent.self)
+        shards = pieces.map { piece in
+            let entity = piece.entity
+            if let bounds = entity.model?.mesh.bounds {
+                entity.components.set(CollisionComponent(shapes: [ShapeResource.generateBox(size: pointwiseMax(bounds.extents, SIMD3<Float>(repeating: 0.02)))
+                    .offsetBy(translation: bounds.center)]))
+            }
+            entity.components.set(InputTargetComponent())
+            RealityToolkit.castShadows(entity)
+            jar.addChild(entity)
+            return Shard(entity: entity, center: piece.center)
+        }
+        objectTitle = artifact.title.text(language)
+        return true
+    }
+
+    private static func paint(_ entity: Entity, with material: UnlitMaterial) {
+        if var model = entity.components[ModelComponent.self] {
+            model.materials = model.materials.map { _ in material }
+            entity.components.set(model)
+        }
+        for child in entity.children { paint(child, with: material) }
     }
 
     /// The jar falls apart: every shard becomes a physics body with a little push outwards.
