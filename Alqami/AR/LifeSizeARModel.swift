@@ -151,7 +151,7 @@ final class LifeSizeARModel {
         view.backgroundColor = .clear
         view.isOpaque = false
         view.layer.isOpaque = false
-        handDelegate.backdrop.isOn = true
+        // (The camera picture itself is drawn by CameraPicture, which the AR view pool attached.)
     }
 
     /// Mean brightness of an image, drawn down to 8 × 8.
@@ -461,7 +461,7 @@ final class LifeSizeARModel {
     // MARK: Photo
 
     func takePhoto() {
-        let backdrop = self.backdrop
+        let backdrop = CameraPicture.shared.image
         view?.snapshot(saveToHDR: false) { image in
             guard let image else { return }
             UIImageWriteToSavedPhotosAlbum(Self.compose(image, over: backdrop), nil, nil, nil)

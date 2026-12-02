@@ -172,7 +172,6 @@ final class MemoryPortalModel {
         view.backgroundColor = .clear
         view.isOpaque = false
         view.layer.isOpaque = false
-        handDelegate.backdrop.isOn = true
         handDelegate.onCamera = { [weak self] picture in self?.backdrop = UIImage(cgImage: picture) }
         anchor.addChild(stage)
         stage.isEnabled = false

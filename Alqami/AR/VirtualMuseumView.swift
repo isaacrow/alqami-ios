@@ -189,7 +189,6 @@ final class VirtualMuseumModel {
         view.backgroundColor = .clear
         view.isOpaque = false
         view.layer.isOpaque = false
-        handDelegate.backdrop.isOn = true
         handDelegate.onCamera = { [weak self] picture in self?.backdrop = UIImage(cgImage: picture) }
         handDelegate.onHand = { [weak self] reading in self?.hands.handle(reading) }
         handDelegate.attach(to: view.session)

@@ -1,0 +1,95 @@
+import ARKit
+import Combine
+import CoreImage
+import Observation
+import RealityKit
+import SwiftUI
+import UIKit
+
+/// The camera picture, drawn by the app itself behind a see-through AR view, for every AR screen.
+///
+/// On the owner's iPhone, RealityKit's own camera background stays black while the camera itself works (Reality mode,
+/// which draws the camera itself, always showed it). So the AR view pool makes each AR view see-through and this
+/// draws the session's latest camera frame behind it, about 30 times a second, upright for a portrait screen.
+@Observable
+final class CameraPicture {
+    static let shared = CameraPicture()
+
+    private(set) var image: UIImage?
+
+    @ObservationIgnored private weak var view: ARView?
+    @ObservationIgnored private var updates: (any Cancellable)?
+    @ObservationIgnored private let renderer = CameraFrameRenderer()
+
+    func attach(_ view: ARView) {
+        detach()
+        self.view = view
+        view.environment.background = .color(.clear)
+        view.backgroundColor = .clear
+        view.isOpaque = false
+        view.layer.isOpaque = false
+        updates = view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] _ in self?.tick() }
+    }
+
+    /// Stops drawing, if this view is the one being drawn for.
+    func detach(from view: ARView) {
+        if self.view === view { detach() }
+    }
+
+    func detach() {
+        updates?.cancel()
+        updates = nil
+        view = nil
+        image = nil
+    }
+
+    private func tick() {
+        guard let frame = view?.session.currentFrame else { return }
+        let buffer = UncheckedBuffer(buffer: frame.capturedImage)
+        renderer.render(buffer, at: frame.timestamp) { [weak self] picture in
+            Task { @MainActor in
+                guard let self, self.view != nil else { return }
+                self.image = UIImage(cgImage: picture)
+            }
+        }
+    }
+}
+
+nonisolated struct UncheckedBuffer: @unchecked Sendable {
+    let buffer: CVPixelBuffer
+}
+
+/// Turns camera frames into upright images off the main thread, one at a time, at most 30 a second.
+nonisolated final class CameraFrameRenderer: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "net.alqami.camera-picture", qos: .userInteractive)
+    private let context = CIContext()
+    private let lock = NSLock()
+    private var busy = false
+    private var last: TimeInterval = 0
+
+    func render(_ frame: UncheckedBuffer, at time: TimeInterval, done: @escaping @Sendable (CGImage) -> Void) {
+        let go = lock.withLock { () -> Bool in
+            guard !busy, time - last >= 1.0 / 30 else { return false }
+            busy = true
+            last = time
+            return true
+        }
+        guard go else { return }
+        queue.async { [self] in
+            defer { lock.withLock { busy = false } }
+            let image = CIImage(cvPixelBuffer: frame.buffer).oriented(.right)
+            let scale = min(1, 1170 / image.extent.width)
+            let scaled = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+            if let picture = context.createCGImage(scaled, from: scaled.extent) { done(picture) }
+        }
+    }
+}
+
+/// The shared camera picture, filling the screen like the camera view does.
+struct CameraPictureLayer: View {
+    var body: some View {
+        if let image = CameraPicture.shared.image {
+            Image(uiImage: image).resizable().scaledToFill().ignoresSafeArea().allowsHitTesting(false)
+        }
+    }
+}

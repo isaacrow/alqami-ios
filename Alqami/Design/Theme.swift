@@ -61,8 +61,12 @@ struct GlassIconButton: View {
 extension View {
     /// An AR camera view: full screen, and always drawn left-to-right (the app's Arabic right-to-left layout must not
     /// mirror the camera's own view; the panels on top stay right-to-left).
+    /// The camera picture is drawn behind it by the app itself (see `CameraPicture`).
     func arSurface() -> some View {
-        environment(\.layoutDirection, .leftToRight).ignoresSafeArea()
+        ZStack {
+            CameraPictureLayer()
+            environment(\.layoutDirection, .leftToRight).ignoresSafeArea()
+        }
     }
 
     /// The panel style used over the camera.

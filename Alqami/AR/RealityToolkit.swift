@@ -281,10 +281,12 @@ enum ARViewPool {
     static func take() -> ARView {
         if let view = shared, view.superview == nil {
             reset(view)
+            CameraPicture.shared.attach(view)
             return view
         }
         let view = makeView()
         if shared == nil { shared = view }
+        CameraPicture.shared.attach(view)
         return view
     }
 
@@ -299,6 +301,7 @@ enum ARViewPool {
 
     /// When a screen closes: stop the camera and clear what that screen added.
     static func release(_ view: ARView) {
+        CameraPicture.shared.detach(from: view)
         view.session.pause()
         reset(view)
     }
