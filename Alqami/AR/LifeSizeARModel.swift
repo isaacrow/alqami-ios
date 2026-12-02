@@ -1,4 +1,5 @@
 import ARKit
+import ReplayKit
 import AVFoundation
 import Combine
 import CoreLocation
@@ -20,6 +21,8 @@ struct Placeable: Identifiable {
     /// Shown under the title, e.g. that the hidden sides are an AI reconstruction.
     let note: String?
     let load: () async throws -> URL
+    /// Read aloud from the object itself, with spatial audio ("Hear it from the object").
+    var narration: String? = nil
 }
 
 @Observable
@@ -168,7 +171,126 @@ final class LifeSizeARModel {
         return Double(sum) / (64 * 3 * 255)
     }
 
+    // MARK: More AR: recording, people occlusion, a person for scale, the object's own voice
+
+    private(set) var recording = false
+    private(set) var occlusion = false
+    private(set) var scaleFigure = false
+    private(set) var speaking = false
+    private(set) var toast: String?
+    @ObservationIgnored private var figure: Entity?
+
+    /// People walking in front of the model hide it, as they would a real statue (A12 and later).
+    var canOcclude: Bool { ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth) }
+
+    func toggleOcclusion() {
+        guard let view, let config, canOcclude else { return }
+        occlusion.toggle()
+        if occlusion {
+            config.frameSemantics.insert(.personSegmentationWithDepth)
+        } else {
+            config.frameSemantics.remove(.personSegmentationWithDepth)
+        }
+        view.session.run(config)
+    }
+
+    /// A 1.75 m figure beside the object, so its size reads at a glance (real size only).
+    func toggleFigure() {
+        guard let anchor, let holder, scale == .real else { return }
+        let show = !scaleFigure
+        toggleFigureOff()
+        guard show else { return }
+        let person = Self.makeFigure()
+        let bounds = holder.visualBounds(relativeTo: anchor)
+        person.position = [bounds.max.x + 0.5, 0, bounds.center.z]
+        anchor.addChild(person)
+        figure = person
+        scaleFigure = true
+    }
+
+    private func toggleFigureOff() {
+        scaleFigure = false
+        figure?.removeFromParent()
+        figure = nil
+    }
+
+    private static func makeFigure() -> Entity {
+        let person = Entity()
+        var material = UnlitMaterial(color: UIColor(red: 0.85, green: 0.69, blue: 0.38, alpha: 1))
+        material.blending = .transparent(opacity: 0.55)
+        let parts: [(MeshResource, SIMD3<Float>)] = [
+            (.generateBox(width: 0.34, height: 0.86, depth: 0.2, cornerRadius: 0.08), [0, 0.43, 0]),
+            (.generateBox(width: 0.44, height: 0.62, depth: 0.24, cornerRadius: 0.1), [0, 1.17, 0]),
+            (.generateSphere(radius: 0.115), [0, 1.635, 0]),
+        ]
+        for (mesh, position) in parts {
+            let piece = ModelEntity(mesh: mesh, materials: [material])
+            piece.position = position
+            person.addChild(piece)
+        }
+        let label = ModelEntity(mesh: .generateText("1.75 m", extrusionDepth: 0.002, font: .systemFont(ofSize: 0.08, weight: .semibold)),
+                                materials: [UnlitMaterial(color: .white)])
+        label.position = [-0.13, 1.82, 0]
+        person.addChild(label)
+        return person
+    }
+
+    /// Records the screen (camera, model and all) and saves the clip to Photos.
+    func toggleRecording(savedMessage: String) {
+        let recorder = RPScreenRecorder.shared()
+        if recording {
+            let url = FileManager.default.temporaryDirectory.appending(path: "alqami-\(UUID().uuidString).mp4")
+            recorder.stopRecording(withOutput: url) { [weak self] error in
+                Task { @MainActor in
+                    self?.recording = false
+                    guard error == nil else { return }
+                    UISaveVideoAtPathToSavedPhotosAlbum(url.path(), nil, nil, nil)
+                    self?.show(savedMessage)
+                }
+            }
+        } else {
+            guard recorder.isAvailable else { return }
+            recorder.isMicrophoneEnabled = false
+            recorder.startRecording { [weak self] error in
+                Task { @MainActor in self?.recording = error == nil }
+            }
+        }
+    }
+
+    /// The object tells its own story, its voice coming from where it stands (RealityKit spatial audio): walk
+    /// around it and the voice stays with it.
+    func toggleVoice() {
+        guard let holder else { return }
+        if speaking {
+            holder.stopAllAudio()
+            speaking = false
+            return
+        }
+        guard let text = item.narration ?? item.subtitle.map({ "\(item.title). \($0)" }) else { return }
+        speaking = true
+        Task { [weak self] in
+            guard let url = await SpatialVoice.render(String(text.prefix(700))),
+                  let resource = try? AudioFileResource.load(contentsOf: url, inputMode: .spatial) else {
+                self?.speaking = false
+                return
+            }
+            holder.components.set(SpatialAudioComponent())
+            let playback = holder.playAudio(resource)
+            playback.completionHandler = { [weak self] in Task { @MainActor in self?.speaking = false } }
+        }
+    }
+
+    private func show(_ message: String) {
+        toast = message
+        Task {
+            try? await Task.sleep(for: .seconds(2.5))
+            if toast == message { toast = nil }
+        }
+    }
+
     func stop() {
+        if recording { RPScreenRecorder.shared().stopRecording { _, _ in } }
+        holder?.stopAllAudio()
         handDelegate.backdrop.isOn = false
         frameUpdates?.cancel()
         frameUpdates = nil
@@ -221,6 +343,7 @@ final class LifeSizeARModel {
 
     func toggleScale() {
         scale = scale == .real ? .tabletop : .real
+        if scale == .tabletop { toggleFigureOff() }
         rebuild()
     }
 
@@ -338,9 +461,10 @@ final class LifeSizeARModel {
     // MARK: Photo
 
     func takePhoto() {
+        let backdrop = self.backdrop
         view?.snapshot(saveToHDR: false) { image in
             guard let image else { return }
-            UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
+            UIImageWriteToSavedPhotosAlbum(Self.compose(image, over: backdrop), nil, nil, nil)
         }
         flash = true
         Task {
@@ -349,9 +473,58 @@ final class LifeSizeARModel {
         }
     }
 
+    /// The AR snapshot over the camera picture the app draws itself (scaled to fill, like the screen).
+    private static func compose(_ shot: UIImage, over camera: UIImage?) -> UIImage {
+        guard let camera else { return shot }
+        let size = shot.size
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            let scale = max(size.width / camera.size.width, size.height / camera.size.height)
+            let drawn = CGSize(width: camera.size.width * scale, height: camera.size.height * scale)
+            camera.draw(in: CGRect(x: (size.width - drawn.width) / 2, y: (size.height - drawn.height) / 2,
+                                   width: drawn.width, height: drawn.height))
+            shot.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+
     /// How far to step back to see the whole thing at real size (about 30° up the screen).
     var stepBackMeters: Int? {
         guard scale == .real, let height = item.realHeight, height > 2.5 else { return nil }
         return Int((height * 1.3).rounded())
+    }
+}
+
+/// Speech rendered to a sound file, for RealityKit's spatial audio.
+nonisolated enum SpatialVoice {
+    private final class Writer: @unchecked Sendable {
+        var file: AVAudioFile?
+        var finished = false
+        let synthesizer = AVSpeechSynthesizer()
+    }
+
+    static func render(_ text: String) async -> URL? {
+        let arabic = text.unicodeScalars.contains { (0x0600...0x06FF).contains($0.value) }
+        let prefix = arabic ? "ar" : "en"
+        let voices = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix(prefix) }
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = voices.first { $0.quality == .premium } ?? voices.first { $0.quality == .enhanced }
+            ?? AVSpeechSynthesisVoice(language: arabic ? "ar-SA" : "en-US")
+        let url = FileManager.default.temporaryDirectory.appending(path: "voice-\(UUID().uuidString).caf")
+        let writer = Writer()
+        return await withCheckedContinuation { (done: CheckedContinuation<URL?, Never>) in
+            writer.synthesizer.write(utterance) { buffer in
+                guard !writer.finished, let pcm = buffer as? AVAudioPCMBuffer else { return }
+                if pcm.frameLength == 0 {
+                    writer.finished = true
+                    writer.file = nil // closes the file
+                    done.resume(returning: url)
+                    return
+                }
+                if writer.file == nil {
+                    writer.file = try? AVAudioFile(forWriting: url, settings: pcm.format.settings,
+                                                   commonFormat: pcm.format.commonFormat, interleaved: pcm.format.isInterleaved)
+                }
+                try? writer.file?.write(from: pcm)
+            }
+        }
     }
 }

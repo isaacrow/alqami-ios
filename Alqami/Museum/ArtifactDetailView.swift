@@ -333,7 +333,7 @@ struct ArtifactDetailView: View {
     private var placeable: Placeable {
         let sizing: RealityToolkit.Sizing = artifact.realSizeMeters.map { .largest($0) } ?? .fit(0.4)
         let size = artifact.realSizeMeters.map { settings.t("الحجم الحقيقي \(Int(($0 * 100).rounded())) سم", "Real size \(Int(($0 * 100).rounded())) cm") }
-        return Placeable(
+        var item = Placeable(
             id: artifact.id,
             title: artifact.title.text(settings.language),
             subtitle: size ?? settings.t("الحجم الحقيقي غير مسجّل، يُعرض بحجم تقريبي", "Real size not recorded: shown at an approximate size"),
@@ -343,5 +343,7 @@ struct ArtifactDetailView: View {
             note: artifact.isAIReconstruction ? settings.t("الجوانب المخفية تقدير بالذكاء الاصطناعي", "Hidden sides are an AI estimate") : nil,
             load: { [store, artifact] in try await store.localModel(for: artifact) }
         )
+        item.narration = "\(artifact.title.text(settings.language)). \(artifact.description.text(settings.language))"
+        return item
     }
 }

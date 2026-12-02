@@ -10,6 +10,7 @@ struct LensHubView: View {
     @State private var showReality = false
     @State private var showMemories = false
     @State private var showShared = false
+    @State private var showMuseum = false
 
     var body: some View {
         NavigationStack {
@@ -26,9 +27,14 @@ struct LensHubView: View {
                          systemImage: "wand.and.rays", prominent: false) { showReality = true }
 
                     room(title: settings.t("ذكريات: ادخل إلى صورة", "Memories: step into a photo"),
-                         text: settings.t("تتحول الصورة إلى مشهد ثلاثي الأبعاد خلف باب في غرفتك. امشِ عبره لتعود إلى اللحظة.",
-                                          "A photo becomes a 3D scene behind a doorway in your room. Walk through it to step back into the moment."),
+                         text: settings.t("تخرج الصورة من هاتفك مشهداً ثلاثي الأبعاد عميقاً. امشِ إليه فيكبر حولك بحجمه الحقيقي.",
+                                          "A photo pours out of your phone as a deep 3D scene. Walk into it and it grows to life size around you."),
                          systemImage: "door.left.hand.open", prominent: false) { showMemories = true }
+
+                    room(title: settings.t("المتحف الافتراضي", "Virtual museum"),
+                         text: settings.t("قاعة كاملة من المقتنيات تُنصب في غرفتك بحجمها الحقيقي. تجوّل بينها، وأشر بيدك إلى أي قطعة واقرص لترفعها وتديرها وتسمع قصتها.",
+                                          "A whole gallery of the collection set out in your room at real size. Walk among the pieces; point at any one with your hand and pinch to lift it, turn it and hear its story."),
+                         systemImage: "building.columns.circle", prominent: true) { showMuseum = true }
 
                     room(title: settings.t("واقع معزز مشترك", "Shared AR"),
                          text: settings.t("مع من حولك: ضعوا قطعة أو معلماً، ويراه الجميع في المكان نفسه من هواتفهم، بلا إنترنت.",
@@ -52,6 +58,7 @@ struct LensHubView: View {
             .fullScreenCover(isPresented: $showReality) { RealityModeView(focus: nil) }
             .navigationDestination(isPresented: $showMemories) { MemoriesView() }
             .fullScreenCover(isPresented: $showShared) { SharedARView() }
+            .fullScreenCover(isPresented: $showMuseum) { VirtualMuseumView() }
         }
     }
 

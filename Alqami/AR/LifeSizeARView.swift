@@ -160,6 +160,29 @@ struct LifeSizeARView: View {
                 }
                 GlassIconButton(systemImage: "camera", label: settings.t("التقاط صورة", "Take photo")) { model.takePhoto() }
             }
+            if model.status == .placed || model.status == .onSite {
+                HStack(spacing: Theme.Spacing.m) {
+                    GlassIconButton(systemImage: model.recording ? "stop.circle.fill" : "record.circle",
+                                    label: model.recording ? settings.t("أوقف التسجيل", "Stop recording") : settings.t("سجّل مقطعاً", "Record a clip")) {
+                        model.toggleRecording(savedMessage: settings.t("حُفظ المقطع في الصور", "Clip saved to Photos"))
+                    }
+                    .tint(model.recording ? .red : nil)
+                    GlassIconButton(systemImage: model.speaking ? "speaker.slash" : "speaker.wave.2",
+                                    label: settings.t("اسمعه من القطعة نفسها", "Hear it from the object")) { model.toggleVoice() }
+                    if model.canOcclude {
+                        GlassIconButton(systemImage: model.occlusion ? "person.fill.viewfinder" : "person.viewfinder",
+                                        label: settings.t("الناس أمام النموذج", "People in front of the model")) { model.toggleOcclusion() }
+                    }
+                    if model.scale == .real, !model.isGeo {
+                        GlassIconButton(systemImage: model.scaleFigure ? "figure.stand.line.dotted.figure.stand" : "figure.stand",
+                                        label: settings.t("شخص للمقارنة", "A person for scale")) { model.toggleFigure() }
+                    }
+                }
+            }
+            if let toast = model.toast {
+                Text(toast).font(.footnote.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 6)
+                    .glassEffect(.regular, in: .capsule)
+            }
             if model.status == .placed {
                 Text(model.scale == .real ? settings.t("الحجم الحقيقي ١:١", "Real size 1:1") : settings.t("على الطاولة", "Tabletop"))
                     .font(.caption2.weight(.semibold))
