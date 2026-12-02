@@ -277,6 +277,7 @@ struct TourPlayerView: View {
         }
         .onDisappear {
             narrator.stop()
+            TourActivityController.end()
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
             let center = MPRemoteCommandCenter.shared()
             [center.playCommand, center.pauseCommand, center.nextTrackCommand, center.previousTrackCommand].forEach { $0.removeTarget(nil) }
@@ -302,6 +303,8 @@ struct TourPlayerView: View {
             MPMediaItemPropertyAlbumTitle: settings.t("علقمي", "Alqami"),
             MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0,
         ]
+        TourActivityController.show(tour: tour.title.text(settings.language), total: tour.stops.count,
+                                    stop: index + 1, title: stop.title(settings.language), playing: playing)
     }
 
     private func play() {
