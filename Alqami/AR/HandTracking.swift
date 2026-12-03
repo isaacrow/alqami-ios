@@ -177,8 +177,9 @@ struct HandIndicator: View {
     let hand: HandReading?
 
     var body: some View {
+        // The fingertips now glow in the room itself (HandEverywhere), so the flat dot isn't drawn.
         GeometryReader { geometry in
-            if let hand {
+            if let hand, false {
                 Circle()
                     .strokeBorder(.white, lineWidth: 2)
                     .background(Circle().fill(hand.pinched ? Theme.gold.opacity(0.8) : Color.white.opacity(0.25)))

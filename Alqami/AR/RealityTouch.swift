@@ -7,6 +7,8 @@ import UIKit
 /// Things that already move by their own rules are left alone: physics bodies, and the worlds behind portals.
 final class RealityTouch: NSObject, UIGestureRecognizerDelegate {
     private static var installed: [ObjectIdentifier: RealityTouch] = [:]
+    /// The hand's own entities, never touched or grabbed.
+    static let handName = "alqami-hand"
 
     private weak var view: ARView?
     private var recognizers: [UIGestureRecognizer] = []
@@ -59,16 +61,22 @@ final class RealityTouch: NSObject, UIGestureRecognizerDelegate {
 
     /// The whole model a touch landed on: the entity just under its anchor.
     private func piece(at point: CGPoint) -> Entity? {
-        guard let view, let hit = view.entity(at: point) else { return nil }
+        guard let view else { return nil }
+        return Self.piece(in: view, at: point)
+    }
+
+    /// The whole model at a point of the screen, if it's one that can be touched.
+    static func piece(in view: ARView, at point: CGPoint) -> Entity? {
+        guard let hit = view.entity(at: point) else { return nil }
         var node: Entity = hit
         while let parent = node.parent, !(parent is HasAnchoring) { node = parent }
-        guard !Self.leftAlone(node) else { return nil }
+        guard !leftAlone(node) else { return nil }
         let extents = node.visualBounds(relativeTo: nil).extents
         return max(extents.x, extents.y, extents.z) < 8 ? node : nil
     }
 
     private static func leftAlone(_ entity: Entity) -> Bool {
-        if entity.components.has(PhysicsBodyComponent.self) || entity.components.has(WorldComponent.self)
+        if entity.name == handName || entity.components.has(PhysicsBodyComponent.self) || entity.components.has(WorldComponent.self)
             || entity.components.has(PortalComponent.self) { return true }
         return entity.children.contains { leftAlone($0) }
     }

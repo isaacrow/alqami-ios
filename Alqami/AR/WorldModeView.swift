@@ -291,6 +291,7 @@ final class WorldModel {
         sun.addChild(RealityToolkit.makeSun(hour: 14))
         view.scene.addAnchor(sun)
         handDelegate.onHand = { [weak self] reading in self?.hands.handle(reading) }
+        HandEverywhere.showOnly(in: view) // this screen's own pinch controls move things
         handDelegate.attach(to: view.session)
         hands.onDrag = { [weak self] delta in self?.carry(by: CGVector(dx: delta.dx, dy: delta.dy)) }
         hands.onTap = { [weak self] in

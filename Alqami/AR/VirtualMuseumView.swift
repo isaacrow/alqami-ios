@@ -184,6 +184,7 @@ final class VirtualMuseumModel {
         // The camera picture drawn by the app itself (RealityKit's own camera background stays black on some iPhones).
         handDelegate.onCamera = { [weak self] picture in self?.backdrop = UIImage(cgImage: picture) }
         handDelegate.onHand = { [weak self] reading in self?.hands.handle(reading) }
+        HandEverywhere.showOnly(in: view) // this screen's own pinch controls move things
         handDelegate.attach(to: view.session)
         hands.onDrag = { [weak self] delta in self?.turn(CGVector(dx: delta.dx, dy: delta.dy)) }
         hands.onTap = { [weak self] in self?.toggleLift() }

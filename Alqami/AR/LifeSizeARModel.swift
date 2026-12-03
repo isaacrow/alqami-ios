@@ -109,6 +109,7 @@ final class LifeSizeARModel {
         handDelegate.onHand = { [weak self] reading in self?.hands.handle(reading) }
         handDelegate.onStatus = { [weak self] line in self?.diagnostics = line }
         handDelegate.onCamera = { [weak self] picture in self?.backdrop = UIImage(cgImage: picture) }
+        HandEverywhere.showOnly(in: view) // this screen's own pinch controls move things
         handDelegate.attach(to: view.session)
         // Always, from the start: RealityKit's own camera background has stayed black on visitors' iPhones while the
         // camera itself works (Reality mode, which draws the camera itself, shows it), so this screen draws it too.

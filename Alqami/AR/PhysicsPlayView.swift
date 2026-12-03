@@ -183,6 +183,7 @@ final class PhysicsPlayModel {
         events.append(view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] _ in self?.tick() })
         events.append(view.scene.subscribe(to: CollisionEvents.Began.self) { [weak self] event in self?.collided(event) })
         handDelegate.onReading = { [weak self] reading in self?.handMoved(reading) }
+        HandEverywhere.remove(from: view) // this screen's own hand does more
         handDelegate.attach(to: view.session)
     }
 

@@ -112,6 +112,7 @@ final class ParticleMorphModel {
             rig.update(reading, in: view)
             push(away: Array(rig.points.values))
         }
+        HandEverywhere.remove(from: view) // this screen's own hand does more
         handDelegate.attach(to: view.session)
         buildCloud()
         updates = view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] event in self?.step(Float(event.deltaTime)) }

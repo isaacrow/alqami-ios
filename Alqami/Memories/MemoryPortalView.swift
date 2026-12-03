@@ -173,6 +173,7 @@ final class MemoryPortalModel {
             self?.everyFrame(Float(event.deltaTime))
         }
         handDelegate.onHand = { [weak self] reading in self?.hands.handle(reading) }
+        HandEverywhere.showOnly(in: view) // this screen's own pinch controls move things
         handDelegate.attach(to: view.session)
         hands.onDrag = { [weak self] delta in self?.adjust(CGVector(dx: delta.dx, dy: delta.dy)) }
         hands.onTap = { [weak self] in

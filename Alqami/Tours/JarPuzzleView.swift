@@ -106,6 +106,7 @@ final class JarPuzzleModel {
         view.session.run(config)
         ARCameraWatchdog.watch(view.session, configuration: config, view: view)
         handDelegate.onHand = { [weak self] reading in self?.hands.handle(reading) }
+        HandEverywhere.showOnly(in: view) // this screen's own pinch controls move things
         handDelegate.attach(to: view.session)
         hands.onTap = { [weak self] in
             guard let self, let view = self.view else { return }

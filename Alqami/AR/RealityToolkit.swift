@@ -316,6 +316,8 @@ enum ARViewPool {
         ARPresence.shared.opened()
         // Tap any model here and it answers.
         RealityTouch.install(on: view)
+        // And your hand: seen, and able to hold what it pinches.
+        HandEverywhere.install(on: view)
         return view
     }
 
@@ -332,6 +334,7 @@ enum ARViewPool {
     static func release(_ view: ARView) {
         ARPresence.shared.closed()
         RealityTouch.uninstall(from: view)
+        HandEverywhere.remove(from: view)
         CameraPicture.shared.detach(from: view)
         view.session.pause()
         reset(view)
