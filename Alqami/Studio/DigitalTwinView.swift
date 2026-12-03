@@ -172,29 +172,31 @@ private struct RoomCaptureContainer: UIViewRepresentable {
         }
     }
 
-    static func dismantleUIView(_ view: RoomCaptureView, coordinator: Coordinator) {
+    static func dismantleUIView(_ view: RoomCaptureView, coordinator: RoomCaptureCoordinator) {
         view.captureSession.stop()
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(onFinished: onFinished) }
+    func makeCoordinator() -> RoomCaptureCoordinator { RoomCaptureCoordinator(onFinished: onFinished) }
+}
 
-    final class Coordinator: NSObject, RoomCaptureViewDelegate {
-        let onFinished: (CapturedRoom) -> Void
-        var stops = 0
+/// RoomPlan's delegate. Top-level with a fixed Objective-C name, because its protocol inherits NSCoding.
+@objc(AlqamiRoomCaptureCoordinator)
+final class RoomCaptureCoordinator: NSObject, RoomCaptureViewDelegate {
+    let onFinished: (CapturedRoom) -> Void
+    var stops = 0
 
-        init(onFinished: @escaping (CapturedRoom) -> Void) {
-            self.onFinished = onFinished
-            super.init()
-        }
+    init(onFinished: @escaping (CapturedRoom) -> Void) {
+        self.onFinished = onFinished
+        super.init()
+    }
 
-        required init?(coder: NSCoder) { nil }
-        func encode(with coder: NSCoder) {}
+    required init?(coder: NSCoder) { nil }
+    func encode(with coder: NSCoder) {}
 
-        func captureView(shouldPresent roomDataForProcessing: CapturedRoomData, error: (any Error)?) -> Bool { true }
+    func captureView(shouldPresent roomDataForProcessing: CapturedRoomData, error: (any Error)?) -> Bool { true }
 
-        func captureView(didPresent processedResult: CapturedRoom, error: (any Error)?) {
-            onFinished(processedResult)
-        }
+    func captureView(didPresent processedResult: CapturedRoom, error: (any Error)?) {
+        onFinished(processedResult)
     }
 }
 
