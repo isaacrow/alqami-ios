@@ -85,7 +85,7 @@ struct Qibla3D: UIViewRepresentable {
         kaaba.position = [0, 0.15, -1.1]
         var gold = PhysicallyBasedMaterial()
         gold.baseColor = .init(tint: UIColor(red: 0.85, green: 0.69, blue: 0.38, alpha: 1))
-        gold.metallic = 1
+        gold.metallic = 1.0
         gold.roughness = 0.3
         let band = ModelEntity(mesh: .generateBox(width: 0.265, height: 0.035, depth: 0.225), materials: [gold])
         band.position = [0, 0.07, 0]
@@ -127,7 +127,7 @@ struct Qibla3D: UIViewRepresentable {
             context.coordinator.aligned = aligned
             var material = PhysicallyBasedMaterial()
             material.baseColor = .init(tint: aligned ? .systemGreen : UIColor(red: 0.85, green: 0.69, blue: 0.38, alpha: 1))
-            material.metallic = aligned ? 0 : 1
+            material.metallic = .init(floatLiteral: aligned ? 0.0 : 1.0)
             material.roughness = 0.3
             for part in context.coordinator.arrow { part.model?.materials = [material] }
             if aligned { UINotificationFeedbackGenerator().notificationOccurred(.success) }
