@@ -113,6 +113,8 @@ struct RootView: View {
                 DwellLog.count(settings.language == .ar ? "lang.ar" : "lang.en")
                 await ContentFiles.refresh()
             }
+            // SharePlay: an object shared in a FaceTime call opens here too.
+            .task { await ViewTogetherSessions.listen { key in linked = key } }
             // alqami://artifact/<id> and alqami://monument/<QID>: from the AR site, AR Quick Look's button, or a QR.
             .onOpenURL { url in linked = CodeResolver.key(for: url.absoluteString, artifacts: artifacts, monuments: monuments) }
             // A record opened from iPhone Search.

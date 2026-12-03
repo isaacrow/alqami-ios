@@ -147,6 +147,9 @@ struct ArtifactDetailView: View {
                 .accessibilityLabel(settings.t("مشاركة", "Share"))
             }
             ToolbarItem(placement: .topBarTrailing) {
+                ViewTogetherButton(key: LensKey.artifact(artifact.id), title: artifact.title.text(settings.language))
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     settings.toggleFavorite(artifact.id)
                 } label: {

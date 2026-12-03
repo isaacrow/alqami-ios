@@ -1,8 +1,11 @@
 import ARKit
 import Combine
+import AVFoundation
 import CoreLocation
+import CoreMotion
 import Observation
 import RealityKit
+import SpriteKit
 import SwiftUI
 import UIKit
 
@@ -36,6 +39,10 @@ struct GeoARView: View {
                     Text(settings.t("العراق من حولك", "Iraq around you")).font(.headline)
                     Label(trackingText, systemImage: model.mode == .apple ? "location.viewfinder" : "location.north.line")
                         .font(.caption)
+                    if let altitude = model.altitude {
+                        Label(settings.t("الارتفاع عن سطح البحر \(Int(altitude)) م", "\(Int(altitude)) m above sea level"), systemImage: "barometer")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
                     if model.mode == .compass, model.appleUnavailableHere {
                         Text(settings.t("تتبّع Apple الجغرافي الدقيق غير متاح هنا بعد، فالموقع من GPS والبوصلة.",
                                         "Apple's precise geo tracking doesn't cover this place yet, so GPS and the compass place things."))
@@ -47,6 +54,17 @@ struct GeoARView: View {
                 GlassIconButton(systemImage: "xmark", label: settings.t("إغلاق", "Close")) { dismiss() }
             }
             .padding(.horizontal, Theme.Spacing.l)
+        }
+        .overlay(alignment: .trailing) {
+            // The radar (SpriteKit): every place around you, turning with the phone.
+            if model.ready {
+                SpriteView(scene: model.radar, options: [.allowsTransparency])
+                    .frame(width: 130, height: 130)
+                    .clipShape(Circle())
+                    .glassEffect(.regular, in: Circle())
+                    .padding(.trailing, Theme.Spacing.l)
+                    .allowsHitTesting(false)
+            }
         }
         .overlay(alignment: .bottom) {
             VStack(spacing: Theme.Spacing.s) {
@@ -134,6 +152,11 @@ final class GeoARModel {
     private(set) var focus: Focus?
     /// Which way the phone faces, degrees from true north.
     private(set) var heading: Double = 0
+    /// Metres above sea level, from the barometer and GPS (Core Motion).
+    private(set) var altitude: Double?
+    @ObservationIgnored let radar = GeoRadarScene()
+    @ObservationIgnored private let ping = GeoPing()
+    @ObservationIgnored private let altimeter = CMAltimeter()
 
     @ObservationIgnored private weak var view: ARView?
     @ObservationIgnored private let location = LocationService()
@@ -161,6 +184,16 @@ final class GeoARModel {
         self.language = language
         modelURL = { monument in try await store.localModel(monument) }
         location.start()
+        radar.provider = { [weak self] in
+            guard let self else { return ([], 0, nil) }
+            return (beacons.map { ($0.key, $0.value.bearing, $0.value.distance) }, heading, focus?.id)
+        }
+        if CMAltimeter.isAbsoluteAltitudeAvailable() {
+            altimeter.startAbsoluteAltitudeUpdates(to: .main) { @Sendable [weak self] data, _ in
+                guard let meters = data?.altitude else { return }
+                Task { @MainActor in self?.altitude = meters }
+            }
+        }
         // Compass tracking straight away; Apple's geo tracking takes over if it covers this place.
         runCompass()
         view.scene.addAnchor(root)
@@ -169,6 +202,8 @@ final class GeoARModel {
 
     func stop() {
         updates?.cancel()
+        altimeter.stopAbsoluteAltitudeUpdates()
+        ping.stop()
         location.stop()
         coaching?.removeFromSuperview()
         view?.session.pause()
@@ -382,6 +417,8 @@ final class GeoARModel {
             return
         }
         focus = next
+        // A soft ping from where it is (HRTF through AVAudioEnvironmentNode).
+        ping.play(towards: (beacon.bearing - heading) * .pi / 180)
         card?.removeFromParent()
         var rows: [String] = []
         if let summary = monument.summary(language) { rows.append(String(summary.prefix(120))) }

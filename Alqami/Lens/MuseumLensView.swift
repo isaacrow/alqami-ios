@@ -23,6 +23,9 @@ struct LensHubView: View {
     @State private var showSeeing = false
     @State private var showMap = false
     @State private var showGeo = false
+    @State private var showPortal = false
+    @State private var showCompanion = false
+    @State private var showTryOn = false
 
     var body: some View {
         NavigationStack {
@@ -42,6 +45,21 @@ struct LensHubView: View {
                          text: settings.t("كل معلم في مكانه الحقيقي حولك: القريب يقف بحجمه الحقيقي في موضعه، والبعيد منارة في اتجاهه الصحيح مع المسافة. يستخدم تتبّع Apple الجغرافي (ARKit) حيث يتوفر، وإلا فالـGPS والبوصلة.",
                                           "Every monument where it really is around you: near ones stand at real size on their spot, far ones are beacons in their true direction with the distance. Uses Apple's geo tracking (ARKit) where it's available, else GPS and the compass."),
                          systemImage: "location.viewfinder", prominent: false) { showGeo = true }
+
+                    room(title: settings.t("باب إلى الماضي", "A door into the past"),
+                         text: settings.t("باب يقف في غرفتك، وخلفه عالم كامل: صحراء عند الغروب وفيها معلم قديم بحجمه الحقيقي. تسمع ريحها تأتي من الباب، ويهتز الهاتف كلما اقتربت.",
+                                          "A doorway stands in your room, and behind it a whole other world: a desert at dusk with an ancient monument at real size. Its wind comes to you from the door, and the phone hums as you near it."),
+                         systemImage: "door.left.hand.open", prominent: true) { showPortal = true }
+
+                    room(title: settings.t("جد رفيقك", "Find your companion"),
+                         text: settings.t("افتحها على هاتفين: تقيس شريحة النطاق الفائق المسافة والاتجاه بينكما بالسنتيمتر، وتطفو علامة فوق رفيقك في الكاميرا.",
+                                          "Open it on two phones: the Ultra Wideband chip measures the distance and direction between you to the centimetre, and a marker floats over your companion in the camera."),
+                         systemImage: "person.line.dotted.person", prominent: false) { showCompanion = true }
+
+                    room(title: settings.t("جرّبها عليك", "Try it on"),
+                         text: settings.t("الكاميرا الأمامية تجد وجهك، وتستقر قطعة من المجموعة على رأسك أو عند ذقنك أو بجانبك وأنت تلتفت. التقط صورة.",
+                                          "The front camera finds your face, and a piece of the collection rests on your head, at your chin or beside you as you turn. Take a photo."),
+                         systemImage: "face.smiling", prominent: false) { showTryOn = true }
 
                     room(title: settings.t("عالم علقمي", "Alqami World"),
                          text: settings.t("نوافذ علقمي تطفو حولك في غرفتك كما في Vision Pro: احملها بنظرك، قرّبها وأبعدها، رتّبها قوساً أو مسرحاً، اغمر نفسك في سماء، وارسم بالضوء في الهواء.",
@@ -143,6 +161,9 @@ struct LensHubView: View {
             .fullScreenCover(isPresented: $showSeeing) { SeeingGuideView() }
             .fullScreenCover(isPresented: $showMap) { MapTableView() }
             .fullScreenCover(isPresented: $showGeo) { GeoARView() }
+            .fullScreenCover(isPresented: $showPortal) { PortalView() }
+            .fullScreenCover(isPresented: $showCompanion) { CompanionView() }
+            .fullScreenCover(isPresented: $showTryOn) { FaceTryOnView() }
         }
     }
 

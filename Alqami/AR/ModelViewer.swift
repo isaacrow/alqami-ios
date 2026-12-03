@@ -1,3 +1,4 @@
+import GameController
 import RealityKit
 import SwiftUI
 import UIKit
@@ -181,10 +182,15 @@ struct OrbitViewer: UIViewRepresentable {
         let double = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.reset))
         double.numberOfTapsRequired = 2
         view.addGestureRecognizer(double)
+        context.coordinator.startGamepad()
         return view
     }
 
     func updateUIView(_ uiView: ARView, context: Context) {}
+
+    static func dismantleUIView(_ uiView: ARView, coordinator: Coordinator) {
+        coordinator.stopGamepad()
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -211,6 +217,33 @@ struct OrbitViewer: UIViewRepresentable {
         @objc func pinch(_ recognizer: UIPinchGestureRecognizer) {
             if recognizer.state == .began { startDistance = distance }
             distance = min(max(startDistance / Float(recognizer.scale), 2.5), 16)
+            place()
+        }
+
+        private var link: CADisplayLink?
+
+        /// A game controller (PlayStation, Xbox, MFi): left stick turns round the model, right stick or the
+        /// triggers come closer and go back, A goes back to the start.
+        func startGamepad() {
+            let link = CADisplayLink(target: self, selector: #selector(pollGamepad))
+            link.add(to: .main, forMode: .common)
+            self.link = link
+        }
+
+        func stopGamepad() {
+            link?.invalidate()
+            link = nil
+        }
+
+        @objc private func pollGamepad() {
+            guard let pad = GCController.current?.extendedGamepad else { return }
+            let stick = pad.leftThumbstick
+            let zoom = pad.rightThumbstick.yAxis.value + pad.leftTrigger.value - pad.rightTrigger.value
+            if pad.buttonA.isPressed { reset(); return }
+            guard abs(stick.xAxis.value) > 0.08 || abs(stick.yAxis.value) > 0.08 || abs(zoom) > 0.08 else { return }
+            yaw -= stick.xAxis.value * 0.04
+            pitch = min(max(pitch + stick.yAxis.value * 0.03, -1.2), 1.2)
+            distance = min(max(distance * (1 + zoom * 0.02), 2.5), 16)
             place()
         }
 

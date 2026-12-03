@@ -2,6 +2,7 @@ import ARKit
 import Combine
 import Observation
 import RealityKit
+import Spatial
 import SwiftUI
 import UIKit
 
@@ -109,7 +110,9 @@ final class MeasureModel {
         guard let view, let here = point() else { return }
         if let start {
             // The second end: draw the line and its length.
-            let distance = simd_distance(start, here)
+            // Spatial's Point3D: double-precision geometry for the length.
+            let distance = Float(Point3D(x: Double(start.x), y: Double(start.y), z: Double(start.z))
+                .distance(to: Point3D(x: Double(here.x), y: Double(here.y), z: Double(here.z))))
             let anchor = AnchorEntity(world: .zero)
             anchor.addChild(Self.dot(at: start))
             anchor.addChild(Self.dot(at: here))

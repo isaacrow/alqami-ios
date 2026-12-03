@@ -55,6 +55,7 @@ targets:
         # The running tour on the Lock Screen and in the Dynamic Island.
         NSSupportsLiveActivities: true
         NFCReaderUsageDescription: "لقراءة بطاقات NFC بجانب القطع. To read the NFC labels beside objects."
+        NSNearbyInteractionUsageDescription: "لتجد رفيقك في القاعات بالمسافة والاتجاه. To find your companion in the halls by distance and direction."
         NSLocalNetworkUsageDescription: "ليرى من حولك القطع نفسها في الواقع المعزز المشترك. So people around you can see the same objects in Shared AR."
         NSBonjourServices: [_alqami-ar._tcp, _alqami-ar._udp]
         # alqami://artifact/<id> and alqami://monument/<QID>, used by the no-app AR site and AR Quick Look's button.
