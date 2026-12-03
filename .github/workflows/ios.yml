@@ -31,6 +31,10 @@ jobs:
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
 
+      # Some runner images ship Xcode without the Metal shader compiler (the app has one .metal file).
+      - name: Metal toolchain
+        run: xcodebuild -downloadComponent MetalToolchain || echo "::warning::Metal toolchain not downloaded"
+
       # The Museum Lens's DINOv2-small model (Core ML), matching Alqami 8's recognition index. Built once, then cached.
       - name: Cache the Lens model
         id: dino
