@@ -236,6 +236,13 @@ struct GuideChatView: View {
                 ForEach(line.clips) { hit in
                     LectureClipCard(hit: hit) { playingClip = hit }
                 }
+                // The latest answer's piece, in 3D (one at a time, so the chat stays light).
+                if !line.fromVisitor, line.id == chat?.lines.last?.id,
+                   let piece = line.sources.lazy.compactMap({ title in artifacts.artifacts.first { $0.title.text(settings.language) == title } })
+                       .first(where: { artifacts.hasModel($0) }) {
+                    Spotlight3D(eyebrow: settings.t("في المتحف", "In the museum"), title: piece.title.text(settings.language),
+                                subtitle: piece.period.text(settings.language), load: { try await artifacts.localModel(for: piece) }, height: 200)
+                }
             }
             .padding(Theme.Spacing.m)
             .background(line.fromVisitor ? AnyShapeStyle(Theme.gold.opacity(0.25)) : AnyShapeStyle(Theme.card),

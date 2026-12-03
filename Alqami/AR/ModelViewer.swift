@@ -11,6 +11,8 @@ struct ModelViewer: View {
     /// True while an AR screen is open over this page: the viewer then takes itself out entirely. A RealityKit view
     /// left alive under an AR screen can leave that screen's camera black (Apple's open RealityKit bug, forum 786543).
     var paused = false
+    /// Turns slowly by itself (until touched), as on a museum turntable.
+    var spin = false
     /// Finds the model file on disk (downloading it if needed).
     let load: () async throws -> URL
     @Environment(AppSettings.self) private var settings
@@ -21,13 +23,13 @@ struct ModelViewer: View {
         ZStack {
             LinearGradient(colors: [Color(white: 0.1), Color.black],
                            startPoint: .top, endPoint: .bottom)
-            if paused {
+            if paused || ARPresence.shared.open > 0 {
                 Image(systemName: "arkit").font(.largeTitle).foregroundStyle(Theme.gold.opacity(0.5))
             } else if let stage {
                 // A plain ARView without the camera, as Daldal's AR screens use ARView: the app has no RealityView at
                 // all, because a RealityView used before an AR screen can leave its camera picture black (Apple's
                 // open RealityKit bug, FB22536529).
-                OrbitViewer(stage: stage)
+                OrbitViewer(stage: stage, spin: spin)
             } else if let failure {
                 ContentUnavailableView(settings.t("لا يتوفر النموذج", "Model unavailable"),
                                        systemImage: "cube.transparent", description: Text(failure))
@@ -163,6 +165,7 @@ struct FullScreenModel: View {
 /// to go back to the start.
 struct OrbitViewer: UIViewRepresentable {
     let stage: Entity
+    var spin = false
 
     func makeUIView(context: Context) -> ARView {
         let view = ARView(frame: .zero, cameraMode: .nonAR, automaticallyConfigureSession: false)
@@ -182,6 +185,7 @@ struct OrbitViewer: UIViewRepresentable {
         let double = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.reset))
         double.numberOfTapsRequired = 2
         view.addGestureRecognizer(double)
+        context.coordinator.spin = spin
         context.coordinator.startGamepad()
         return view
     }
@@ -207,6 +211,7 @@ struct OrbitViewer: UIViewRepresentable {
         }
 
         @objc func pan(_ recognizer: UIPanGestureRecognizer) {
+            touched = CACurrentMediaTime()
             let delta = recognizer.translation(in: recognizer.view)
             recognizer.setTranslation(.zero, in: recognizer.view)
             yaw -= Float(delta.x) * 0.01
@@ -221,6 +226,8 @@ struct OrbitViewer: UIViewRepresentable {
         }
 
         private var link: CADisplayLink?
+        var spin = false
+        private var touched: CFTimeInterval = 0
 
         /// A game controller (PlayStation, Xbox, MFi): left stick turns round the model, right stick or the
         /// triggers come closer and go back, A goes back to the start.
@@ -236,7 +243,13 @@ struct OrbitViewer: UIViewRepresentable {
         }
 
         @objc private func pollGamepad() {
+            // The turntable: a slow turn, paused for a few seconds after a touch.
+            if spin, CACurrentMediaTime() - touched > 3 {
+                yaw += 0.004
+                place()
+            }
             guard let pad = GCController.current?.extendedGamepad else { return }
+            touched = CACurrentMediaTime()
             let stick = pad.leftThumbstick
             let zoom = pad.rightThumbstick.yAxis.value + pad.leftTrigger.value - pad.rightTrigger.value
             if pad.buttonA.isPressed { reset(); return }

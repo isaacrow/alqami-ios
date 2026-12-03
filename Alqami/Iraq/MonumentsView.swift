@@ -29,6 +29,17 @@ struct MonumentsView: View {
                 MapCompass()
             }
             .safeAreaInset(edge: .bottom) { nearbyBanner }
+            .overlay(alignment: .topLeading) {
+                if let monument = Spotlight3D.ofTheDay(store.monuments) {
+                    Button { selection = monument } label: {
+                        Spotlight3D(eyebrow: settings.t("معلم اليوم", "Today"), title: monument.name(settings.language),
+                                    subtitle: nil, load: { try await store.localModel(monument) }, height: 150)
+                            .frame(width: 140)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(Theme.Spacing.m)
+                }
+            }
             .navigationTitle(settings.t("معالم العراق", "Monuments of Iraq"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

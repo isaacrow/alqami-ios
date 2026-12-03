@@ -101,6 +101,18 @@ struct FloorPlanView: View {
         .padding(.top, Theme.Spacing.m)
         .background(Theme.background.ignoresSafeArea())
         .navigationTitle(settings.t("خريطة المتحف", "Museum map"))
+        .toolbar {
+            if let floor = plan?.floors.first {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink {
+                        PlanDollhouseView(floor: floor)
+                    } label: {
+                        Image(systemName: "cube")
+                    }
+                    .accessibilityLabel(settings.t("المتحف ثلاثي الأبعاد", "The museum in 3D"))
+                }
+            }
+        }
         .searchable(text: $query, prompt: settings.t("ابحث عن قاعة أو قطعة أو خدمة", "Find a gallery, an object or a service"))
         .onSubmit(of: .search) { find(query) }
         .navigationBarTitleDisplayMode(.inline)

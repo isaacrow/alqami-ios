@@ -312,6 +312,8 @@ enum ARViewPool {
         // iPhone); the shared one stays unused.
         let view = makeView()
         CameraPicture.shared.attach(view)
+        // Every 3D view elsewhere in the app steps aside while this camera screen is open.
+        ARPresence.shared.opened()
         return view
     }
 
@@ -326,6 +328,7 @@ enum ARViewPool {
 
     /// When a screen closes: stop the camera and clear what that screen added.
     static func release(_ view: ARView) {
+        ARPresence.shared.closed()
         CameraPicture.shared.detach(from: view)
         view.session.pause()
         reset(view)

@@ -35,6 +35,13 @@ struct CatalogView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                     hero
+                    if let piece = Spotlight3D.ofTheDay(store.artifacts.filter { store.hasModel($0) }) {
+                        NavigationLink(value: piece) {
+                            Spotlight3D(eyebrow: settings.t("قطعة اليوم", "Piece of the day"), title: piece.title.text(settings.language),
+                                        subtitle: piece.period.text(settings.language)) { try await store.localModel(for: piece) }
+                        }
+                        .buttonStyle(.plain)
+                    }
                     ForYouRow()
                     filters
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: Theme.Spacing.m)], spacing: Theme.Spacing.m) {

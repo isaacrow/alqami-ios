@@ -109,12 +109,16 @@ struct PrayerView: View {
         let aligned = compass.heading.map { abs((qibla - $0 + 540).truncatingRemainder(dividingBy: 360) - 180) < 5 } ?? false
         return VStack(spacing: Theme.Spacing.m) {
             ZStack {
-                Circle().strokeBorder(Theme.gold.opacity(0.4), lineWidth: 2).frame(width: 180, height: 180)
-                Image(systemName: "location.north.fill")
-                    .font(.system(size: 64))
-                    .foregroundStyle(aligned ? .green : Theme.gold)
-                    .rotationEffect(.degrees(qibla - facing))
-                    .animation(.smooth, value: facing)
+                if ARPresence.shared.open == 0 {
+                    // RealityKit: the Kaaba on the horizon ring, in its true direction as you turn.
+                    Qibla3D(angle: qibla - facing, aligned: aligned)
+                        .frame(height: 220)
+                } else {
+                    Image(systemName: "location.north.fill")
+                        .font(.system(size: 64))
+                        .foregroundStyle(aligned ? .green : Theme.gold)
+                        .rotationEffect(.degrees(qibla - facing))
+                }
             }
             .frame(maxWidth: .infinity)
             .environment(\.layoutDirection, .leftToRight)
