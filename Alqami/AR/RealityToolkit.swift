@@ -314,6 +314,8 @@ enum ARViewPool {
         CameraPicture.shared.attach(view)
         // Every 3D view elsewhere in the app steps aside while this camera screen is open.
         ARPresence.shared.opened()
+        // Tap any model here and it answers.
+        RealityTouch.install(on: view)
         return view
     }
 
@@ -329,6 +331,7 @@ enum ARViewPool {
     /// When a screen closes: stop the camera and clear what that screen added.
     static func release(_ view: ARView) {
         ARPresence.shared.closed()
+        RealityTouch.uninstall(from: view)
         CameraPicture.shared.detach(from: view)
         view.session.pause()
         reset(view)

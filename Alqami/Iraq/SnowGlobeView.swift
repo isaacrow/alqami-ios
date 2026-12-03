@@ -156,6 +156,8 @@ private struct GlobeContainer: UIViewRepresentable {
 
     func makeUIView(context: Context) -> ARView {
         let view = ARViewPool.take()
+        // Hold it, slide it, twist it, pinch it.
+        RealityTouch.allowMoving(in: view)
         model.start(in: view)
         return view
     }

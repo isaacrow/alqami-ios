@@ -143,6 +143,7 @@ private struct FaceContainer: UIViewRepresentable {
         // A plain AR view of its own: the front camera draws natively, with no fallback picture over it.
         let view = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
         ARPresence.shared.opened()
+        RealityTouch.install(on: view)
         model.start(in: view)
         return view
     }
@@ -152,6 +153,7 @@ private struct FaceContainer: UIViewRepresentable {
     static func dismantleUIView(_ uiView: ARView, coordinator: ()) {
         uiView.session.pause()
         uiView.scene.anchors.removeAll()
+        RealityTouch.uninstall(from: uiView)
         ARPresence.shared.closed()
     }
 }

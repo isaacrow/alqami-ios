@@ -154,6 +154,8 @@ final class PhysicsPlayModel {
     /// Your hand in the scene: its fingertips push pieces, a pinch picks one up.
     @ObservationIgnored private let rig = HandRig(pushes: true)
     @ObservationIgnored private var heldByHand = false
+    /// How far the hand was when it took hold (moving the hand nearer or farther carries the piece with it).
+    @ObservationIgnored private var grabHandDistance: Float = 0.4
     @ObservationIgnored private var floorAdded = false
     @ObservationIgnored private var lastBreak: [ObjectIdentifier: Date] = [:]
     @ObservationIgnored private var selection: ModelEntity?
@@ -343,20 +345,30 @@ final class PhysicsPlayModel {
             if heldByHand { heldByHand = false; throwHeld() }
             return
         }
-        if rig.pinched {
+        _ = pinch
+        if rig.pinched, let screen = rig.pinchOnScreen {
             if held == nil {
-                // The piece nearest the pinch, if the pinch is at (or just inside) it.
-                let near = pieces.map { piece -> (ModelEntity, Float) in
-                    let bounds = piece.entity.visualBounds(relativeTo: nil)
-                    return (piece.entity, simd_distance(bounds.center, pinch) - simd_length(bounds.extents) / 2)
+                // What's under the pinch on screen, or the piece whose middle is nearest it (within a thumb's width).
+                var chosen = view.entity(at: screen).flatMap { piece(containing: $0) }
+                if chosen == nil {
+                    chosen = pieces.compactMap { piece -> (ModelEntity, CGFloat)? in
+                        guard let p = view.project(piece.entity.visualBounds(relativeTo: nil).center) else { return nil }
+                        return (piece.entity, hypot(p.x - screen.x, p.y - screen.y))
+                    }
+                    .filter { $0.1 < 90 }
+                    .min { $0.1 < $1.1 }?.0
                 }
-                .min { $0.1 < $1.1 }
-                if let near, near.1 < 0.08 {
-                    grab(near.0, distance: simd_distance(pinch, view.cameraTransform.translation))
+                if let chosen {
+                    grab(chosen, distance: simd_distance(chosen.position(relativeTo: nil), view.cameraTransform.translation))
+                    grabHandDistance = rig.handDistance
                     heldByHand = true
                 }
             }
-            if heldByHand, let held { move(held, to: pinch) }
+            if heldByHand, let held, let ray = view.ray(through: screen) {
+                // Under the fingers, as far away as it was, plus however much nearer or farther the hand has moved.
+                let reach = min(max(holdDistance + (rig.handDistance - grabHandDistance) * 2, 0.25), 3)
+                move(held, to: ray.origin + normalize(ray.direction) * reach)
+            }
         } else if heldByHand {
             heldByHand = false
             throwHeld()

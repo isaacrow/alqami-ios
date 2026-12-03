@@ -32,6 +32,8 @@ nonisolated struct HandSkeletonReading: Sendable {
     /// LiDAR depth in metres at a few joints, where the phone has LiDAR.
     var depth: Float?
     var pinched: Bool
+    /// Fingertip gap over hand size: small when pinched.
+    var pinchRatio: Float
     /// The camera's focal length in pixels, and the upright picture's size in pixels.
     var focal: Float
     var pictureSize: CGSize
@@ -63,7 +65,8 @@ nonisolated final class HandSkeletonDetector: @unchecked Sendable {
         let size = CGSize(width: height, height: width) // upright
         func pixels(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot((a.x - b.x) * size.width, (a.y - b.y) * size.height) }
         let span = max(pixels(index, wrist), 1)
-        let pinched = pixels(thumb, index) / span < 0.28
+        let ratio = Float(pixels(thumb, index) / span)
+        let pinched = ratio < 0.3
 
         // LiDAR: the median depth over the palm (wrist to the middle finger's knuckle).
         var depth: Float?
@@ -76,7 +79,7 @@ nonisolated final class HandSkeletonDetector: @unchecked Sendable {
             }
             if !samples.isEmpty { depth = samples.sorted()[samples.count / 2] }
         }
-        return .some(HandSkeletonReading(joints: joints, depth: depth, pinched: pinched,
+        return .some(HandSkeletonReading(joints: joints, depth: depth, pinched: pinched, pinchRatio: ratio,
                                          focal: frame.camera.intrinsics[0][0], pictureSize: size))
     }
 
@@ -123,6 +126,9 @@ final class HandRig {
     private(set) var pinched = false
     /// Every joint's place in the world, for things that react to the whole hand.
     private(set) var points: [Joint: SIMD3<Float>] = [:]
+    /// The pinch on screen, and how far away the hand is (metres).
+    private(set) var pinchOnScreen: CGPoint?
+    private(set) var handDistance: Float = 0.4
 
     private var spheres: [Joint: ModelEntity] = [:]
     private var bones: [ModelEntity] = []
@@ -136,10 +142,11 @@ final class HandRig {
         glow.blending = .transparent(opacity: 0.9)
         var soft = UnlitMaterial(color: .white)
         soft.blending = .transparent(opacity: 0.45)
+        // Only the five fingertips show, as small soft lights; the rest of the hand is tracked but not drawn.
         for finger in Self.fingers {
-            for joint in finger where spheres[joint] == nil {
-                let tip = Self.tips.contains(joint)
-                let sphere = ModelEntity(mesh: .generateSphere(radius: tip ? 0.009 : 0.006), materials: [glow])
+            for joint in finger where spheres[joint] == nil && Self.tips.contains(joint) {
+                let tip = true
+                let sphere = ModelEntity(mesh: .generateSphere(radius: 0.0035), materials: [glow])
                 if pushes, tip {
                     // A fingertip is a moving (kinematic) body: it shoves what it touches.
                     sphere.components.set(CollisionComponent(shapes: [.generateSphere(radius: 0.012)]))
@@ -149,12 +156,8 @@ final class HandRig {
                 root.addChild(sphere)
                 spheres[joint] = sphere
             }
-            for _ in 0..<(finger.count - 1) {
-                let bone = ModelEntity(mesh: .generateBox(width: 0.004, height: 0.004, depth: 1), materials: [soft])
-                root.addChild(bone)
-                bones.append(bone)
-            }
         }
+        _ = soft
         root.isEnabled = false
     }
 
@@ -165,6 +168,7 @@ final class HandRig {
             if Date().timeIntervalSince(lastSeen) > 0.35 {
                 root.isEnabled = false
                 pinch = nil
+                pinchOnScreen = nil
                 pinched = false
                 points = [:]
             }
@@ -182,6 +186,7 @@ final class HandRig {
             if let lidar = reading.depth { estimate = lidar }
             estimate = min(max(estimate, 0.15), 1.2)
             distance += (estimate - distance) * 0.35
+            handDistance = distance
         }
 
         let transform = frame.displayTransform(for: .portrait, viewportSize: view.bounds.size)
@@ -208,22 +213,17 @@ final class HandRig {
                 sphere.components.set(PhysicsMotionComponent(linearVelocity: (position - old) / dt))
             }
         }
-        var index = 0
-        for finger in Self.fingers {
-            for k in 0..<(finger.count - 1) {
-                let bone = bones[index]
-                index += 1
-                guard let a = placed[finger[k]], let b = placed[finger[k + 1]], simd_distance(a, b) > 0.001 else { bone.isEnabled = false; continue }
-                bone.isEnabled = true
-                bone.scale = [1, 1, simd_distance(a, b)]
-                bone.look(at: b, from: (a + b) / 2, relativeTo: nil)
-            }
-        }
         if let thumb = placed[HandJoint.thumbTip], let finger = placed[HandJoint.indexTip] {
             pinch = (thumb + finger) / 2
         }
+        if let thumb = reading.joints[HandJoint.thumbTip], let finger = reading.joints[HandJoint.indexTip] {
+            let upright = CGPoint(x: (thumb.x + finger.x) / 2, y: (thumb.y + finger.y) / 2)
+            let sensor = CGPoint(x: upright.y, y: 1 - upright.x).applying(transform)
+            pinchOnScreen = CGPoint(x: sensor.x * view.bounds.width, y: sensor.y * view.bounds.height)
+        }
+        // Held until the fingers clearly open (so a hold doesn't flicker).
         let wasPinched = pinched
-        pinched = reading.pinched
+        pinched = wasPinched ? reading.pinchRatio < 0.45 : reading.pinchRatio < 0.3
         if pinched != wasPinched {
             for tip in [HandJoint.thumbTip, HandJoint.indexTip] {
                 spheres[tip]?.model?.materials = [UnlitMaterial(color: pinched ? UIColor(red: 0.85, green: 0.69, blue: 0.38, alpha: 1) : .white)]

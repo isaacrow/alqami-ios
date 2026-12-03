@@ -185,6 +185,11 @@ struct OrbitViewer: UIViewRepresentable {
         let double = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.reset))
         double.numberOfTapsRequired = 2
         view.addGestureRecognizer(double)
+        // One tap: the model springs up and settles, with a tap you feel.
+        let single = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped))
+        single.require(toFail: double)
+        view.addGestureRecognizer(single)
+        context.coordinator.stage = stage
         context.coordinator.spin = spin
         context.coordinator.startGamepad()
         return view
@@ -200,6 +205,13 @@ struct OrbitViewer: UIViewRepresentable {
 
     final class Coordinator: NSObject {
         weak var camera: PerspectiveCamera?
+        weak var stage: Entity?
+
+        @objc func tapped() {
+            guard let stage else { return }
+            touched = CACurrentMediaTime()
+            RealityTouch.bounce(stage)
+        }
         private var yaw: Float = 0.5
         private var pitch: Float = 0.25
         private var distance: Float = 6.2
