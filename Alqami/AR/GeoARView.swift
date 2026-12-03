@@ -188,7 +188,9 @@ final class GeoARModel {
         checkedApple = true
         guard ARGeoTrackingConfiguration.isSupported else { appleUnavailableHere = true; return }
         Task {
-            let available = (try? await ARGeoTrackingConfiguration.checkAvailability(at: coordinate)) ?? false
+            let available = await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
+                ARGeoTrackingConfiguration.checkAvailability(at: coordinate) { @Sendable available, _ in done.resume(returning: available) }
+            }
             guard available, let view else { appleUnavailableHere = true; return }
             let config = ARGeoTrackingConfiguration()
             config.planeDetection = [.horizontal]
