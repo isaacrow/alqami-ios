@@ -17,6 +17,9 @@ struct LensHubView: View {
     @State private var showWorld = false
     @State private var showDepth = false
     @State private var showPhysics = false
+    @State private var showMorph = false
+    @State private var showMeasure = false
+    @State private var showNotes = false
 
     var body: some View {
         NavigationStack {
@@ -36,6 +39,21 @@ struct LensHubView: View {
                          text: settings.t("قطع من المجموعة بجاذبية حقيقية في غرفتك: امسكها بإصبعك أو يدك، ارمِها، واكسرها إن رميتها بقوة. نسخ افتراضية فقط.",
                                           "Pieces of the collection with real gravity in your room: hold them with a finger or your hand, throw them, and break them if you throw hard. Virtual copies only."),
                          systemImage: "hand.raised.fingers.spread", prominent: false) { showPhysics = true }
+
+                    room(title: settings.t("تحوّل الجسيمات", "Particle morph"),
+                         text: settings.t("قطع المجموعة من آلاف النقاط المضيئة في غرفتك، تتحوّل من شكل قطعة إلى أخرى. المسها أو مرّر يدك فتتبعثر ثم تعود.",
+                                          "Pieces of the collection made of thousands of glowing points in your room, flowing from one shape into the next. Touch them or sweep your hand: they scatter and come back."),
+                         systemImage: "circle.dotted.and.circle", prominent: false) { showMorph = true }
+
+                    room(title: settings.t("قِس", "Measure"),
+                         text: settings.t("قِس أي شيء حقيقي بالسنتيمتر: خزانة، مخطوطة، جرة خلف الزجاج. اضغط على طرف ثم على الآخر.",
+                                          "Measure anything real in centimetres: a case, a manuscript, a jar behind glass. Tap one end, then the other."),
+                         systemImage: "ruler", prominent: false) { showMeasure = true }
+
+                    room(title: settings.t("ملاحظات في المكان", "Notes in the room"),
+                         text: settings.t("ثبّت ملاحظة في مكانها: تُحفظ مع خريطة المكان، وتعود في الموضع نفسه حين تفتحها هنا مرة أخرى.",
+                                          "Pin a note to a spot: it's saved with a map of the room, and comes back in the same place when you open it here again."),
+                         systemImage: "note.text", prominent: false) { showNotes = true }
 
                     room(title: settings.t("عدسة المتحف", "Museum Lens"),
                          text: settings.t("وجّه الكاميرا نحو قطعة أو مخطوطة أو معلم أو ملصق QR: يعرض علقمي بطاقتها الكاملة عليها، ونموذجها ثلاثي الأبعاد فوق رمز QR.",
@@ -101,6 +119,9 @@ struct LensHubView: View {
             .fullScreenCover(isPresented: $showWorld) { WorldModeView() }
             .fullScreenCover(isPresented: $showDepth) { LiveDepthView() }
             .fullScreenCover(isPresented: $showPhysics) { PhysicsPlayView() }
+            .fullScreenCover(isPresented: $showMorph) { ParticleMorphView() }
+            .fullScreenCover(isPresented: $showMeasure) { MeasureView() }
+            .fullScreenCover(isPresented: $showNotes) { RoomNotesView() }
         }
     }
 

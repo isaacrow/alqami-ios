@@ -148,28 +148,13 @@ struct SpinSystem: System {
     }
 }
 
-/// The 3D model filling the screen, for a closer look.
+/// The 3D model filling the screen, for a closer look: the 3D inspector (real, clay, X-ray, taken apart, light).
 struct FullScreenModel: View {
     let title: String
     let load: () async throws -> URL
-    @Environment(\.dismiss) private var dismiss
-    @Environment(AppSettings.self) private var settings
 
     var body: some View {
-        ModelViewer(load: load)
-            .ignoresSafeArea()
-            .overlay(alignment: .top) {
-                HStack {
-                    Text(title).font(.headline).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).glassPanel()
-                    GlassIconButton(systemImage: "xmark", label: settings.t("إغلاق", "Close")) { dismiss() }
-                }
-                .padding(.horizontal, Theme.Spacing.l)
-            }
-            .overlay(alignment: .bottom) {
-                Text(settings.t("اسحب لتدويره، وقرّب بإصبعين", "Drag to turn it, pinch to look closer"))
-                    .font(.footnote).glassPanel().padding(Theme.Spacing.xl)
-            }
-            .statusBarHidden()
+        ModelInspectorView(title: title, load: load)
     }
 }
 
