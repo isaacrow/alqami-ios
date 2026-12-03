@@ -158,7 +158,7 @@ struct QuestDetailView: View {
                                systemImage: narrator.isSpeaking ? "stop.fill" : "speaker.wave.2") {
                             narrator.isSpeaking ? narrator.stop() : narrator.speak(story, language: settings.language)
                         }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.glassProminent).foregroundStyle(.black)
                     }
                     .padding(Theme.Spacing.l)
                     .background(LinearGradient(colors: [Theme.gold.opacity(0.25), Theme.card], startPoint: .topLeading, endPoint: .bottomTrailing),

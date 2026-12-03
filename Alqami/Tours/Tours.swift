@@ -238,7 +238,7 @@ struct TourPlayerView: View {
                 } label: {
                     Image(systemName: playing ? "pause.fill" : "play.fill").font(.title).frame(width: 64, height: 64)
                 }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.glassProminent).foregroundStyle(.black)
                 .clipShape(.circle)
                 .accessibilityLabel(playing ? settings.t("إيقاف مؤقت", "Pause") : settings.t("تشغيل الجولة", "Play the tour"))
                 GlassIconButton(systemImage: "forward.fill", label: settings.t("التالي", "Next")) { move(1) }

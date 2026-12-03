@@ -45,7 +45,7 @@ struct LifeSizeARView: View {
                         .background(.black.opacity(0.75), in: .rect(cornerRadius: 10))
                         .padding(.horizontal)
                     Button(settings.t("افتحه في عارض Apple", "Open in Apple's AR viewer"), systemImage: "arkit") { openQuickLook() }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.glassProminent).foregroundStyle(.black)
                 }
             }
         }
@@ -139,7 +139,7 @@ struct LifeSizeARView: View {
                         Label(settings.t("ضعه هنا", "Place here"), systemImage: "plus.viewfinder")
                             .font(.headline).frame(maxWidth: .infinity, minHeight: Theme.controlSize - 8)
                     }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.glassProminent).foregroundStyle(.black)
                 } else {
                     Spacer(minLength: 0)
                 }

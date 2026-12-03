@@ -78,7 +78,7 @@ struct NearbyBanner: View {
                     Text(artifact.title.text(settings.language)).font(.subheadline.weight(.semibold)).lineLimit(1)
                 }
                 Spacer()
-                Button(settings.t("افتح", "Open"), action: open).buttonStyle(.glassProminent)
+                Button(settings.t("افتح", "Open"), action: open).buttonStyle(.glassProminent).foregroundStyle(.black)
                 Button(action: dismiss) { Image(systemName: "xmark") }
                     .buttonStyle(.glass)
                     .buttonBorderShape(.circle)

@@ -153,7 +153,7 @@ struct MonumentDetailView: View {
                         Label(settings.t("شاهده بحجمه الحقيقي", "See it at real size in AR"), systemImage: "arkit")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.glassProminent).foregroundStyle(.black)
                     HStack(spacing: Theme.Spacing.s) {
                         Button { showReality = true } label: {
                             Label(settings.t("وضع الواقع", "Reality mode"), systemImage: "wand.and.rays").frame(maxWidth: .infinity)

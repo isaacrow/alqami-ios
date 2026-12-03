@@ -264,7 +264,7 @@ struct ArtifactDetailView: View {
                 Label(settings.t("شاهده بحجمه الحقيقي", "See it at real size in AR"), systemImage: "arkit")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.glassProminent)
+            .buttonStyle(.glassProminent).foregroundStyle(.black)
             .controlSize(.large)
             HStack(spacing: Theme.Spacing.s) {
                 Button { askGuide = true } label: {

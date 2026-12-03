@@ -98,7 +98,7 @@ struct SavedSpotView: View {
                 Label(spot == nil ? settings.t("احفظ مكاني الآن", "Save my spot now") : settings.t("احفظ مكاني الجديد", "Save a new spot"),
                       systemImage: "mappin.and.ellipse").frame(maxWidth: .infinity)
             }
-            .buttonStyle(.glassProminent)
+            .buttonStyle(.glassProminent).foregroundStyle(.black)
             .controlSize(.large)
             .disabled(location.location == nil)
         }

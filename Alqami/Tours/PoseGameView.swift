@@ -49,7 +49,7 @@ struct PoseGameView: View {
                         .font(.subheadline).glassPanel()
                 }
                 Button(settings.t("الوضعية التالية", "Next pose"), systemImage: "arrow.forward") { model.nextPose() }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.glassProminent).foregroundStyle(.black)
                     .controlSize(.large)
             }
             .padding(Theme.Spacing.l)

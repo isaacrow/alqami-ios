@@ -53,14 +53,14 @@ struct MemoryPortalView: View {
                     Button { model.deploy() } label: {
                         Label(settings.t("ضعها هنا", "Place it here"), systemImage: "hand.point.up.left.and.text").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.glassProminent).foregroundStyle(.black)
                     .controlSize(.large)
                 }
                 if model.status == .window {
                     Button { model.stepInside() } label: {
                         Label(settings.t("ادخل الذكرى", "Step inside"), systemImage: "figure.walk").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.glassProminent).foregroundStyle(.black)
                     .controlSize(.large)
                 }
                 if model.status == .inside {

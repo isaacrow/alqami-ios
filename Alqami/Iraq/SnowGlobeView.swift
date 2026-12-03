@@ -37,7 +37,7 @@ struct SnowGlobeView: View {
             .overlay(alignment: .bottom) {
                 if model.placed {
                     Button(settings.t("هزّها", "Shake it"), systemImage: "sparkles") { model.swirl(strength: 1) }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.glassProminent).foregroundStyle(.black)
                         .controlSize(.large)
                         .padding(Theme.Spacing.l)
                 }

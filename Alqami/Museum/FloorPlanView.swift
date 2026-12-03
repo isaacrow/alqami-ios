@@ -235,7 +235,7 @@ private struct RoomSheet: View {
                         Label(settings.t("خذني إلى هناك بالواقع المعزز", "Take me there in AR"), systemImage: "location.north.line.fill")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.glassProminent).foregroundStyle(.black)
                     .controlSize(.large)
                     .fullScreenCover(isPresented: $guiding) {
                         if let floor { WayfindingARView(floor: floor, destination: room) }

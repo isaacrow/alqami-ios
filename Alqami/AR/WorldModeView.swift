@@ -710,7 +710,7 @@ private struct GlassFace<Content: View>: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(
                 RoundedRectangle(cornerRadius: 30)
-                    .fill(LinearGradient(colors: [Color(red: 0.16, green: 0.14, blue: 0.12).opacity(0.82), Color(red: 0.06, green: 0.05, blue: 0.04).opacity(0.86)],
+                    .fill(LinearGradient(colors: [Color(white: 0.12).opacity(0.82), Color.black.opacity(0.86)],
                                          startPoint: .top, endPoint: .bottom))
                     .overlay(RoundedRectangle(cornerRadius: 30).strokeBorder(.white.opacity(0.28), lineWidth: 2))
             )

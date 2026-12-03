@@ -133,7 +133,7 @@ enum RealityToolkit {
         }
 
         let backing = ModelEntity(mesh: .generatePlane(width: width, height: height, cornerRadius: 0.018),
-                                  materials: [UnlitMaterial(color: UIColor(red: 0.08, green: 0.065, blue: 0.04, alpha: 0.88))])
+                                  materials: [UnlitMaterial(color: UIColor(white: 0.04, alpha: 0.88))])
         let edge = ModelEntity(mesh: .generatePlane(width: width + 0.006, height: height + 0.006, cornerRadius: 0.02),
                                materials: [UnlitMaterial(color: UIColor(red: 0.85, green: 0.69, blue: 0.38, alpha: 1))])
         edge.position.z = -0.001
@@ -179,7 +179,7 @@ enum RealityToolkit {
                                materials: [UnlitMaterial(color: gold)])
         edge.position.z = -0.001
         let backing = ModelEntity(mesh: .generatePlane(width: width, height: height, cornerRadius: 0.018),
-                                  materials: [UnlitMaterial(color: UIColor(red: 0.08, green: 0.065, blue: 0.04, alpha: 0.92))])
+                                  materials: [UnlitMaterial(color: UIColor(white: 0.04, alpha: 0.92))])
         card.addChild(edge)
         card.addChild(backing)
 
@@ -209,7 +209,7 @@ enum RealityToolkit {
         text.position = SIMD3(-mesh.bounds.center.x, -mesh.bounds.center.y, 0.001)
         let size = mesh.bounds.extents
         let backing = ModelEntity(mesh: .generatePlane(width: size.x + 0.012, height: size.y + 0.008, cornerRadius: 0.004),
-                                  materials: [UnlitMaterial(color: UIColor(red: 0.08, green: 0.065, blue: 0.04, alpha: 0.85))])
+                                  materials: [UnlitMaterial(color: UIColor(white: 0.04, alpha: 0.85))])
         let label = Entity()
         label.addChild(backing)
         label.addChild(text)

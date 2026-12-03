@@ -62,7 +62,7 @@ struct LiveDepthView: View {
                               systemImage: "cube.transparent")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.glassProminent).foregroundStyle(.black)
                     .controlSize(.large)
                     .disabled(model.capturing)
                     if model.captures > 0 {

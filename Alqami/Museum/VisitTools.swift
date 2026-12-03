@@ -223,7 +223,7 @@ struct MyVisitView: View {
                             Label(settings.t("مشاركة بطاقة زيارتي", "Share my visit card"), systemImage: "square.and.arrow.up")
                                 .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.glassProminent).foregroundStyle(.black)
                         .controlSize(.large)
                     }
                     VisitRating()

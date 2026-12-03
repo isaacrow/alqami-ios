@@ -40,7 +40,7 @@ struct ComposeSceneView: View {
                 Button { choosing = true } label: {
                     Label(settings.t("أضف قطعة", "Add a piece"), systemImage: "plus").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.glassProminent).foregroundStyle(.black)
                 .controlSize(.large)
                 if !model.pieces.isEmpty {
                     GlassIconButton(systemImage: "arrow.uturn.backward", label: settings.t("أزل الأخيرة", "Remove the last")) { model.removeLast() }

@@ -52,7 +52,7 @@ struct WayfindingARView: View {
                           systemImage: "mappin.and.ellipse")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.glassProminent).foregroundStyle(.black)
                 .controlSize(.large)
             }
             .padding(Theme.Spacing.l)

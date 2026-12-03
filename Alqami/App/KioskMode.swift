@@ -113,7 +113,7 @@ struct KioskAttractView: View {
                         .padding(.horizontal, 40)
                         .padding(.vertical, 18)
                 }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.glassProminent).foregroundStyle(.black)
                 HStack {
                     Button("العربية") { settings.language = .ar }
                     Text("·")

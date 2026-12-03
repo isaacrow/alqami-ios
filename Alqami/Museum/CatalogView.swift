@@ -41,6 +41,19 @@ struct CatalogView: View {
                         ForEach(results) { artifact in
                             NavigationLink(value: artifact) { ArtifactCard(artifact: artifact) }
                                 .buttonStyle(.plain)
+                                // Hold an object: its 3D model turns right there, with quick actions.
+                                .contextMenu {
+                                    Button(settings.isFavorite(artifact.id) ? settings.t("أزل من المفضلة", "Remove from favourites")
+                                                                             : settings.t("أضف إلى المفضلة", "Add to favourites"),
+                                           systemImage: settings.isFavorite(artifact.id) ? "heart.slash" : "heart") {
+                                        settings.toggleFavorite(artifact.id)
+                                    }
+                                    Button(settings.t("افتحها", "Open it"), systemImage: "arrow.up.forward") { path.append(artifact) }
+                                } preview: {
+                                    ModelPreviewCard(artifact: artifact)
+                                        .environment(settings)
+                                        .environment(store)
+                                }
                         }
                     }
                     if results.isEmpty {
@@ -266,5 +279,26 @@ struct ForYouRow: View {
                 }
             }
         }
+    }
+}
+
+/// The 3D preview shown when a visitor holds an object in the collection.
+struct ModelPreviewCard: View {
+    let artifact: Artifact
+    @Environment(AppSettings.self) private var settings
+    @Environment(ArtifactStore.self) private var store
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ModelViewer { try await store.localModel(for: artifact) }
+                .frame(width: 320, height: 320)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(artifact.title.text(settings.language)).font(.headline).lineLimit(2)
+                Text(artifact.period.text(settings.language)).font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(Theme.Spacing.m)
+        }
+        .frame(width: 320)
+        .background(Theme.card)
     }
 }

@@ -62,7 +62,7 @@ struct MendPuzzleView: View {
                     Text(settings.t("أصلحتها في \(moves) حركة! أُضيفت إلى بطاقاتك.", "Mended in \(moves) moves! Added to your cards."))
                         .font(.subheadline)
                     Button(settings.t("قطعة أخرى", "Another piece"), systemImage: "arrow.clockwise") { load() }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.glassProminent).foregroundStyle(.black)
                 }
                 .transition(.scale.combined(with: .opacity))
             } else {

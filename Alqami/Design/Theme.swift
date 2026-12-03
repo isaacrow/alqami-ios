@@ -1,10 +1,10 @@
 import SwiftUI
 
 enum Theme {
-    /// Alqami gold, from the asset catalog.
+    /// The accent: white on black (the app's black-and-white theme; the asset catalog's accent colour).
     static let gold = Color.accentColor
-    static let ink = Color(red: 0.05, green: 0.045, blue: 0.035)
-    static let card = Color(red: 0.11, green: 0.095, blue: 0.07)
+    static let ink = Color.black
+    static let card = Color(white: 0.09)
 
     enum Spacing {
         static let xs: CGFloat = 4
@@ -18,7 +18,7 @@ enum Theme {
     static let controlSize: CGFloat = 48
 
     static let background = LinearGradient(
-        colors: [Color(red: 0.11, green: 0.085, blue: 0.05), ink],
+        colors: [Color(white: 0.06), .black],
         startPoint: .top, endPoint: .bottom
     )
 }
@@ -81,7 +81,7 @@ struct CameraStuckBanner: View {
                 .font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary)
             HStack {
                 Button(settings.t("حاول مجدداً", "Try again"), systemImage: "arrow.clockwise", action: retry)
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.glassProminent).foregroundStyle(.black)
                 Button(settings.t("الإعدادات", "Settings"), systemImage: "gear") {
                     if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                 }

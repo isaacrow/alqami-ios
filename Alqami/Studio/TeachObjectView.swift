@@ -57,7 +57,7 @@ struct TeachObjectView: View {
                                 }
                             }
                         }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.glassProminent).foregroundStyle(.black)
                         .disabled(model.points < 200 || model.step == .saving)
                     }
                 }

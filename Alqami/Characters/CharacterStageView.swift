@@ -153,7 +153,7 @@ struct CharacterStageView: View {
                                 .symbolEffect(.variableColor.iterative, isActive: model.liveActive)
                                 .frame(width: 76, height: 76)
                         }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.glassProminent).foregroundStyle(.black)
                         .clipShape(.circle)
                         .accessibilityLabel(model.liveActive ? settings.t("إيقاف المحادثة", "Pause the conversation") : settings.t("تحدّث", "Talk"))
                     } else {
@@ -170,7 +170,7 @@ struct CharacterStageView: View {
                                 .symbolEffect(.variableColor.iterative, isActive: listener.isListening)
                                 .frame(width: 76, height: 76)
                         }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.glassProminent).foregroundStyle(.black)
                         .clipShape(.circle)
                         .disabled(model.status != .ready)
                         .accessibilityLabel(settings.t("تحدّث", "Speak"))

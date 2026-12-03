@@ -36,7 +36,7 @@ struct ExcavationView: View {
                             NavigationLink(value: artifact) {
                                 Label(settings.t("افتح القطعة", "Open the object"), systemImage: "arrow.up.forward")
                             }
-                            .buttonStyle(.glassProminent)
+                            .buttonStyle(.glassProminent).foregroundStyle(.black)
                             Button(settings.t("احفر مرة أخرى", "Dig again"), systemImage: "arrow.clockwise") { newDig() }
                                 .buttonStyle(.glass)
                         }

@@ -18,7 +18,7 @@ struct ManuscriptReaderView: View {
 
     var body: some View {
         ZStack {
-            Color(red: 0.06, green: 0.05, blue: 0.04).ignoresSafeArea()
+            Color.black.ignoresSafeArea()
             if let image {
                 page(image)
             } else {

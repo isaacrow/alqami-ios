@@ -49,7 +49,7 @@ struct ObjectCaptureFlowView: View {
                         .textFieldStyle(.roundedBorder)
                         .frame(maxWidth: 280)
                     Button(settings.t("حفظ في الاستوديو", "Save to Studio")) { save() }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.glassProminent).foregroundStyle(.black)
                 }
                 .padding()
             case .failed(let reason):
@@ -90,16 +90,16 @@ struct ObjectCaptureFlowView: View {
         switch state {
         case .ready:
             Button(settings.t("متابعة", "Continue")) { _ = session?.startDetecting() }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.glassProminent).foregroundStyle(.black)
         case .detecting:
             Button(settings.t("ابدأ الالتقاط", "Start capture")) { session?.startCapturing() }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.glassProminent).foregroundStyle(.black)
         case .capturing:
             HStack {
                 Button(settings.t("دورة أخرى", "Another pass")) { session?.beginNewScanPass() }
                     .buttonStyle(.glass)
                 Button(settings.t("إنهاء", "Finish")) { session?.finish() }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.glassProminent).foregroundStyle(.black)
             }
         default:
             EmptyView()

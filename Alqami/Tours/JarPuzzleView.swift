@@ -43,7 +43,7 @@ struct JarPuzzleView: View {
                 }
                 if model.status == .done {
                     Button(settings.t("اكسرها من جديد", "Break it again"), systemImage: "arrow.clockwise") { model.breakJar() }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.glassProminent).foregroundStyle(.black)
                         .controlSize(.large)
                 }
             }

@@ -18,7 +18,7 @@ struct ModelViewer: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(red: 0.16, green: 0.13, blue: 0.09), Color(red: 0.05, green: 0.045, blue: 0.035)],
+            LinearGradient(colors: [Color(white: 0.1), Color.black],
                            startPoint: .top, endPoint: .bottom)
             if paused {
                 Image(systemName: "arkit").font(.largeTitle).foregroundStyle(Theme.gold.opacity(0.5))

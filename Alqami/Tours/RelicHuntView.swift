@@ -63,7 +63,7 @@ struct RelicHuntView: View {
                            systemImage: "sparkle.magnifyingglass") {
                         Task { await model.start(store: store) }
                     }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.glassProminent).foregroundStyle(.black)
                     .controlSize(.large)
                 }
             }

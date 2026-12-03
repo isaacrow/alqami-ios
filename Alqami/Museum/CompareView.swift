@@ -23,7 +23,7 @@ struct CompareView: View {
                         .resizable()
                         .scaledToFit()
                         .frame(width: width, height: geometry.size.height)
-                        .background(Color(red: 0.05, green: 0.045, blue: 0.035))
+                        .background(Color.black)
                         .mask(alignment: .leading) { Rectangle().frame(width: width * split) }
                         .allowsHitTesting(false)
                 } else {

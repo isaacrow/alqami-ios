@@ -29,7 +29,7 @@ struct InscriptionView: View {
                         Label(photo == nil ? settings.t("التقط صورة", "Take a photo") : settings.t("صورة أخرى", "Another photo"), systemImage: "camera")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.glassProminent).foregroundStyle(.black)
                     .controlSize(.large)
                     if busy { ProgressView(settings.t("يقرأ النقش…", "Reading the inscription…")).frame(maxWidth: .infinity) }
                     if let reading {

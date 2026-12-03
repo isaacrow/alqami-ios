@@ -57,7 +57,7 @@ struct MeshScanView: View {
                     } label: {
                         Label(settings.t("حفظ", "Save"), systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.glassProminent).foregroundStyle(.black)
                     .disabled(model.triangles == 0 || model.saving)
                     Button {
                         Task { exported = await model.exportOBJ() }

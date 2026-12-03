@@ -198,7 +198,7 @@ struct ScanDetailView: View {
                         .padding(10)
                 }
             Button(settings.t("بحجمه الحقيقي", "Real size in AR"), systemImage: "arkit") { openAR() }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.glassProminent).foregroundStyle(.black)
             ShareLink(item: scan.modelURL) {
                 Label(settings.t("مشاركة USDZ", "Share USDZ"), systemImage: "square.and.arrow.up")
             }

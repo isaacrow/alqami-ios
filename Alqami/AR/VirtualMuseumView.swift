@@ -98,7 +98,7 @@ struct VirtualMuseumView: View {
                     HStack(spacing: Theme.Spacing.s) {
                         Button(model.lifted == nil ? settings.t("ارفعها", "Lift it") : settings.t("أعدها", "Put it back"),
                                systemImage: model.lifted == nil ? "hand.raised" : "arrow.down.to.line") { model.toggleLift() }
-                            .buttonStyle(.glassProminent)
+                            .buttonStyle(.glassProminent).foregroundStyle(.black)
                         GlassIconButton(systemImage: model.speaking ? "speaker.slash" : "speaker.wave.2",
                                         label: settings.t("اسمع قصتها", "Hear its story")) {
                             model.toggleVoice("\(artifact.title.text(settings.language)). \(artifact.description.text(settings.language))")
@@ -283,7 +283,7 @@ final class VirtualMuseumModel {
         plinth.position.y = plinthHeight / 2
         root.addChild(plinth)
         var dark = PhysicallyBasedMaterial()
-        dark.baseColor = .init(tint: UIColor(red: 0.16, green: 0.12, blue: 0.09, alpha: 1))
+        dark.baseColor = .init(tint: UIColor(white: 0.1, alpha: 1))
         dark.roughness = 0.4
         let foot = ModelEntity(mesh: .generateBox(width: 0.58, height: 0.06, depth: 0.58, cornerRadius: 0.01), materials: [dark])
         foot.position.y = 0.03
@@ -330,7 +330,7 @@ final class VirtualMuseumModel {
 
     private static func floor() -> Entity {
         var material = PhysicallyBasedMaterial()
-        material.baseColor = .init(tint: UIColor(red: 0.18, green: 0.13, blue: 0.08, alpha: 1))
+        material.baseColor = .init(tint: UIColor(white: 0.08, alpha: 1))
         material.roughness = 0.9
         material.blending = .transparent(opacity: 0.3)
         let floor = ModelEntity(mesh: .generatePlane(width: 6, depth: 4.4, cornerRadius: 0.4), materials: [material])

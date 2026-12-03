@@ -97,7 +97,7 @@ struct RootView: View {
                             linked = LensKey.monument(monument.id)
                             arrived = nil
                         }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.glassProminent).foregroundStyle(.black)
                         Button { arrived = nil } label: { Image(systemName: "xmark") }
                             .buttonStyle(.glass)
                             .buttonBorderShape(.circle)

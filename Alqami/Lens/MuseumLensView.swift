@@ -16,6 +16,7 @@ struct LensHubView: View {
     @State private var showSky = false
     @State private var showWorld = false
     @State private var showDepth = false
+    @State private var showPhysics = false
 
     var body: some View {
         NavigationStack {
@@ -30,6 +31,11 @@ struct LensHubView: View {
                          text: settings.t("يرى الهاتف عمق العالم أمامك مباشرة: القريب ذهبي والبعيد أزرق. التقط فيتجمّد المشهد مجسماً حقيقياً تتجوّل حوله.",
                                           "See the real world's depth live: near things gold, far ones blue. Capture, and the scene freezes into a real 3D model you can walk around."),
                          systemImage: "square.3.layers.3d", prominent: false) { showDepth = true }
+
+                    room(title: settings.t("امسك، ارمِ، اكسر", "Hold, throw, break"),
+                         text: settings.t("قطع من المجموعة بجاذبية حقيقية في غرفتك: امسكها بإصبعك أو يدك، ارمِها، واكسرها إن رميتها بقوة. نسخ افتراضية فقط.",
+                                          "Pieces of the collection with real gravity in your room: hold them with a finger or your hand, throw them, and break them if you throw hard. Virtual copies only."),
+                         systemImage: "hand.raised.fingers.spread", prominent: false) { showPhysics = true }
 
                     room(title: settings.t("عدسة المتحف", "Museum Lens"),
                          text: settings.t("وجّه الكاميرا نحو قطعة أو مخطوطة أو معلم أو ملصق QR: يعرض علقمي بطاقتها الكاملة عليها، ونموذجها ثلاثي الأبعاد فوق رمز QR.",
@@ -94,6 +100,7 @@ struct LensHubView: View {
             .fullScreenCover(isPresented: $showSky) { BabylonianSkyView() }
             .fullScreenCover(isPresented: $showWorld) { WorldModeView() }
             .fullScreenCover(isPresented: $showDepth) { LiveDepthView() }
+            .fullScreenCover(isPresented: $showPhysics) { PhysicsPlayView() }
         }
     }
 
@@ -220,7 +227,7 @@ struct MuseumLensView: View {
                             DwellLog.count("lens.right")
                             model.opened = guess.key
                         }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.glassProminent).foregroundStyle(.black)
                         Button(settings.t("لا", "No")) { model.reject(guess.key) }
                             .buttonStyle(.glass)
                     }

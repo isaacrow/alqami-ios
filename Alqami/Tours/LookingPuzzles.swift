@@ -44,7 +44,7 @@ struct DetailHuntView: View {
                                 .font(.headline)
                             if let artifact { Text(artifact.title.text(settings.language)).font(.subheadline).foregroundStyle(.secondary) }
                             Button(round < 3 ? settings.t("التالي", "Next") : settings.t("العب مرة أخرى", "Play again"), systemImage: "arrow.forward") { next() }
-                                .buttonStyle(.glassProminent)
+                                .buttonStyle(.glassProminent).foregroundStyle(.black)
                         }
                     }
                 } else {

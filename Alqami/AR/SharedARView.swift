@@ -52,7 +52,7 @@ struct SharedARView: View {
                         Button { choosing = true } label: {
                             Label(settings.t("اختر قطعة", "Choose an object"), systemImage: "plus").frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.glassProminent).foregroundStyle(.black)
                         .controlSize(.large)
                     }
                 }
