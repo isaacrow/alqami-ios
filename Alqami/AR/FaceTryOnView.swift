@@ -140,7 +140,9 @@ private struct FaceContainer: UIViewRepresentable {
     let model: FaceTryOnModel
 
     func makeUIView(context: Context) -> ARView {
-        let view = ARViewPool.take()
+        // A plain AR view of its own: the front camera draws natively, with no fallback picture over it.
+        let view = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
+        ARPresence.shared.opened()
         model.start(in: view)
         return view
     }
@@ -148,6 +150,8 @@ private struct FaceContainer: UIViewRepresentable {
     func updateUIView(_ uiView: ARView, context: Context) {}
 
     static func dismantleUIView(_ uiView: ARView, coordinator: ()) {
-        ARViewPool.release(uiView)
+        uiView.session.pause()
+        uiView.scene.anchors.removeAll()
+        ARPresence.shared.closed()
     }
 }

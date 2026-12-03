@@ -38,7 +38,6 @@ struct PhysicsPlayView: View {
                         lastScale = value.magnification
                     }
                     .onEnded { _ in lastScale = 1 })
-            HandIndicator(hand: model.hands.hand)
         }
         .overlay(alignment: .top) {
             HStack(alignment: .top) {
@@ -151,7 +150,10 @@ final class PhysicsPlayModel {
     @ObservationIgnored private var holdDistance: Float = 0.6
     @ObservationIgnored private var trail: [(time: TimeInterval, position: SIMD3<Float>)] = []
     @ObservationIgnored private var events: [any Cancellable] = []
-    @ObservationIgnored private let handDelegate = HandSessionDelegate()
+    @ObservationIgnored private let handDelegate = HandRigDelegate()
+    /// Your hand in the scene: its fingertips push pieces, a pinch picks one up.
+    @ObservationIgnored private let rig = HandRig(pushes: true)
+    @ObservationIgnored private var heldByHand = false
     @ObservationIgnored private var floorAdded = false
     @ObservationIgnored private var lastBreak: [ObjectIdentifier: Date] = [:]
     @ObservationIgnored private var selection: ModelEntity?
@@ -166,16 +168,19 @@ final class PhysicsPlayModel {
             config.sceneReconstruction = .mesh
             view.environment.sceneUnderstanding.options = [.collision, .physics, .occlusion]
         }
+        // LiDAR depth puts the hand at its true distance.
+        if ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) { config.frameSemantics.insert(.sceneDepth) }
         view.session.run(config)
         ARCameraWatchdog.watch(view.session, configuration: config, view: view)
         let sun = AnchorEntity(world: .zero)
         sun.addChild(RealityToolkit.makeSun(hour: 13))
         view.scene.addAnchor(sun)
         view.scene.addAnchor(root)
+        root.addChild(rig.root)
         applyGravity()
         events.append(view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] _ in self?.tick() })
         events.append(view.scene.subscribe(to: CollisionEvents.Began.self) { [weak self] event in self?.collided(event) })
-        handDelegate.onHand = { [weak self] reading in self?.handMoved(reading) }
+        handDelegate.onReading = { [weak self] reading in self?.handMoved(reading) }
         handDelegate.attach(to: view.session)
     }
 
@@ -307,6 +312,7 @@ final class PhysicsPlayModel {
         hasSelection = false
         frozen = []
         root.children.removeAll()
+        root.addChild(rig.root)
         pieces = []
         floorAdded = false
         held = nil
@@ -329,21 +335,30 @@ final class PhysicsPlayModel {
         throwHeld()
     }
 
-    private func handMoved(_ reading: HandReading?) {
-        hands.handle(reading)
+    /// Your hand, 20 times a second: the skeleton follows it, fingertips push, and a pinch near a piece holds it.
+    private func handMoved(_ reading: HandSkeletonReading?) {
         guard let view else { return }
-        let size = view.bounds.size
-        guard let reading else {
-            if held != nil { throwHeld() }
+        rig.update(reading, in: view)
+        guard let pinch = rig.pinch else {
+            if heldByHand { heldByHand = false; throwHeld() }
             return
         }
-        let point = CGPoint(x: reading.point.x * size.width, y: reading.point.y * size.height)
-        if reading.pinched {
-            if held == nil, let hit = view.entity(at: point), let piece = piece(containing: hit) {
-                grab(piece, distance: simd_distance(piece.position(relativeTo: nil), view.cameraTransform.translation))
+        if rig.pinched {
+            if held == nil {
+                // The piece nearest the pinch, if the pinch is at (or just inside) it.
+                let near = pieces.map { piece -> (ModelEntity, Float) in
+                    let bounds = piece.entity.visualBounds(relativeTo: nil)
+                    return (piece.entity, simd_distance(bounds.center, pinch) - simd_length(bounds.extents) / 2)
+                }
+                .min { $0.1 < $1.1 }
+                if let near, near.1 < 0.08 {
+                    grab(near.0, distance: simd_distance(pinch, view.cameraTransform.translation))
+                    heldByHand = true
+                }
             }
-            if let held, let ray = view.ray(through: point) { move(held, to: ray.origin + normalize(ray.direction) * holdDistance) }
-        } else if held != nil {
+            if heldByHand, let held { move(held, to: pinch) }
+        } else if heldByHand {
+            heldByHand = false
             throwHeld()
         }
     }

@@ -20,7 +20,6 @@ struct ParticleMorphView: View {
             MorphContainer(model: model)
                 .arSurface()
                 .gesture(DragGesture(minimumDistance: 0).onChanged { value in model.disturb(at: value.location) })
-            HandIndicator(hand: model.hands.hand)
         }
         .overlay(alignment: .top) {
             HStack(alignment: .top) {
@@ -91,7 +90,10 @@ final class ParticleMorphModel {
     @ObservationIgnored private var targets = [SIMD3<Float>](repeating: .zero, count: ParticleMorphModel.count)
     @ObservationIgnored private var phases: [Float] = (0..<ParticleMorphModel.count).map { _ in Float.random(in: 0...(2 * .pi)) }
     @ObservationIgnored private var updates: (any Cancellable)?
-    @ObservationIgnored private let handDelegate = HandSessionDelegate()
+    @ObservationIgnored private let handDelegate = HandRigDelegate()
+    /// Your hand in the scene: the points flee from every joint of it.
+    @ObservationIgnored private let rig = HandRig(pushes: false)
+    @ObservationIgnored private let handAnchor = AnchorEntity(world: .zero)
     @ObservationIgnored private var sinceMorph: Float = 0
     @ObservationIgnored private var time: Float = 0
     @ObservationIgnored private var placed = false
@@ -99,15 +101,16 @@ final class ParticleMorphModel {
     func start(in view: ARView) {
         self.view = view
         let config = RealityToolkit.worldTracking(for: view)
+        if ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) { config.frameSemantics.insert(.sceneDepth) }
         view.session.run(config)
         ARCameraWatchdog.watch(view.session, configuration: config, view: view)
         view.scene.addAnchor(anchor)
-        handDelegate.onHand = { [weak self] reading in
-            guard let self else { return }
-            hands.handle(reading)
-            if let reading, let view = self.view {
-                disturb(at: CGPoint(x: reading.point.x * view.bounds.width, y: reading.point.y * view.bounds.height))
-            }
+        handAnchor.addChild(rig.root)
+        view.scene.addAnchor(handAnchor)
+        handDelegate.onReading = { [weak self] reading in
+            guard let self, let view = self.view else { return }
+            rig.update(reading, in: view)
+            push(away: Array(rig.points.values))
         }
         handDelegate.attach(to: view.session)
         buildCloud()
@@ -183,8 +186,9 @@ final class ParticleMorphModel {
         }
         guard let cg = image.cgImage, let texture = try? TextureResource.generate(from: cg, options: .init(semantic: .color)) else { return nil }
         var material = UnlitMaterial()
-        material.color = .init(tint: .white, texture: .init(texture))
-        material.opacityThreshold = 0.35
+        material.color = .init(tint: UIColor(red: 1, green: 0.93, blue: 0.8, alpha: 1), texture: .init(texture))
+        // The dot's own soft edge as its opacity, so each point is round.
+        material.blending = .transparent(opacity: .init(scale: 1, texture: .init(texture)))
         material.faceCulling = .none
         return material
     }
@@ -193,10 +197,10 @@ final class ParticleMorphModel {
 
     /// Loads the next object and gives every point a new place on its surface.
     func next(store: ArtifactStore, language: AppLanguage) async {
-        guard !loading, let artifact = store.artifacts.filter({ store.lensReady.contains($0.id) }).randomElement(),
-              let url = try? await store.localModel(for: artifact), let model = try? await Entity(contentsOf: url) else { return }
+        guard !loading, let artifact = store.artifacts.filter({ store.hasModel($0) }).randomElement() else { return }
         loading = true
         defer { loading = false }
+        guard let url = try? await store.localModel(for: artifact), let model = try? await Entity(contentsOf: url) else { return }
         let holder = RealityToolkit.holder(for: model, sizing: .fit(0.36))
         let points = SurfaceSampler.points(of: holder, count: ParticleMorphModel.count)
         guard points.count == Self.count else { return }
@@ -216,7 +220,22 @@ final class ParticleMorphModel {
         UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
     }
 
-    /// Points near the touch (or the hand) are pushed away from it.
+    /// Points near any joint of the hand fly away from it.
+    private func push(away joints: [SIMD3<Float>]) {
+        guard !joints.isEmpty else { return }
+        let local = joints.map { anchor.convert(position: $0, from: nil) }
+        for i in 0..<Self.count {
+            for joint in local {
+                let away = positions[i] - joint
+                let distance = simd_length(away)
+                if distance < 0.05, distance > 0.0001 {
+                    velocities[i] += (away / distance) * (0.05 - distance) * 40
+                }
+            }
+        }
+    }
+
+    /// Points near the touch are pushed away from it.
     func disturb(at point: CGPoint) {
         guard let view, let ray = view.ray(through: point) else { return }
         let origin = anchor.convert(position: ray.origin, from: nil)
@@ -267,7 +286,7 @@ final class ParticleMorphModel {
         mesh.withUnsafeMutableBytes(bufferIndex: 0) { raw in
             let vertices = raw.bindMemory(to: Vertex.self)
             for i in 0..<Self.count {
-                let size: Float = 0.0032 * (comfort ? 1 : (0.8 + 0.35 * sin(time * 3 + phases[i])))
+                let size: Float = 0.0042 * (comfort ? 1 : (0.8 + 0.35 * sin(time * 3 + phases[i])))
                 let r = right * size, u = up * size, p = positions[i]
                 let k = i * 4
                 vertices[k] = Vertex(position: p - r - u, uv: [0, 0])

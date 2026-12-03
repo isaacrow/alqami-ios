@@ -5,15 +5,20 @@ import UIKit
 /// The radar in the corner of "Iraq around you", drawn with SpriteKit: you in the middle, north marked, each place a
 /// dot at its true bearing (turning with the phone), nearer ones nearer the middle, the one you aim at bright.
 final class GeoRadarScene: SKScene {
-    /// (id, bearing in degrees, distance in metres), the phone's heading, and the id aimed at.
-    var provider: () -> ([(String, Double, Double)], Double, String?) = { ([], 0, nil) }
+    /// (id, bearing in degrees, distance in metres), the phone's heading, and the id aimed at: set by the model.
+    var places: [(String, Double, Double)] = []
+    var heading: Double = 0
+    var aimed: String?
     private var dots: [String: SKShapeNode] = [:]
     private let north = SKLabelNode(text: "N")
+    private var built = false
 
-    override init() {
-        super.init(size: CGSize(width: 130, height: 130))
+    override func didMove(to view: SKView) {
+        // Updates on the main thread, where the rest of the app is.
+        view.isAsynchronous = false
+        guard !built else { return }
+        built = true
         backgroundColor = .clear
-        scaleMode = .aspectFit
         anchorPoint = CGPoint(x: 0.5, y: 0.5)
         for radius in [22.0, 42.0, 62.0] {
             let ring = SKShapeNode(circleOfRadius: radius)
@@ -32,10 +37,8 @@ final class GeoRadarScene: SKScene {
         addChild(north)
     }
 
-    required init?(coder: NSCoder) { nil }
-
     override func update(_ currentTime: TimeInterval) {
-        let (places, heading, aimed) = provider()
+        guard built else { return }
         let turn = -heading * .pi / 180
         north.position = CGPoint(x: 56 * sin(turn), y: 56 * cos(turn))
         var seen = Set<String>()
@@ -71,7 +74,11 @@ nonisolated final class GeoPing: @unchecked Sendable {
     private var buffer: AVAudioPCMBuffer?
     private var running = false
 
-    init() {
+    private var prepared = false
+
+    private func prepare() {
+        guard !prepared else { return }
+        prepared = true
         guard let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1),
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 13_000) else { return }
         buffer.frameLength = 13_000
@@ -95,6 +102,7 @@ nonisolated final class GeoPing: @unchecked Sendable {
 
     /// `angle`: radians clockwise from straight ahead.
     func play(towards angle: Double) {
+        prepare()
         guard let buffer else { return }
         if !running {
             try? AVAudioSession.sharedInstance().setCategory(.playback, options: [.mixWithOthers])

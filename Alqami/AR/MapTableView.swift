@@ -78,7 +78,8 @@ struct MapTableView: View {
                     }
                     .buttonStyle(.plain)
                     .glassPanel()
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .id(focus.id)
+                    .transition(.opacity)
                 }
                 HStack(spacing: Theme.Spacing.m) {
                     if model.placed {
@@ -171,9 +172,11 @@ final class MapTableModel {
     @ObservationIgnored private var updates: Cancellable?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var gestures: [EntityGestureRecognizer] = []
+    /// What's under the circle now, and since when (the record changes only once it stays there).
+    @ObservationIgnored private var candidate: (id: String?, since: Date)?
 
     /// How wide the map is on the table, in metres.
-    static let size: Float = 0.9
+    static let size: Float = 1.1
 
     func start(in view: ARView) {
         self.view = view
@@ -317,14 +320,23 @@ final class MapTableModel {
             queue.append((monument, addNode(item, at: position, on: table)))
         }
 
+        // One model per neighbourhood: where monuments crowd together (Samarra, Mosul, Karbala, Najaf), the tallest
+        // stands and the rest keep their glowing marker, each still showing its record when aimed at.
+        var standing: [SIMD3<Float>] = []
+        queue = queue.filter { _, node in
+            guard standing.allSatisfy({ simd_distance($0, node.position) > 0.07 }) else { return false }
+            standing.append(node.position)
+            return true
+        }
         // The miniatures arrive one by one, tallest first.
         loading = queue.count
         for (monument, node) in queue {
             guard mine == generation else { return }
             defer { loading = max(0, loading - 1) }
             guard let url = try? await model(monument), let entity = try? await Entity(contentsOf: url), mine == generation else { continue }
-            let height = min(0.09, max(0.025, 0.025 + 0.065 * log10(max(monument.realHeight, 1)) / log10(150)))
-            let holder = RealityToolkit.holder(for: entity, sizing: .height(Double(height)))
+            // Small enough not to cover the map: 2.5 to 4.5 cm across at most.
+            let size = min(0.045, max(0.025, 0.025 + 0.02 * log10(max(monument.realHeight, 1)) / log10(150)))
+            let holder = RealityToolkit.holder(for: entity, sizing: .fit(Double(size)))
             Self.rise(holder, into: node)
         }
     }
@@ -457,14 +469,20 @@ final class MapTableModel {
             }
             guard simd_dot(toward, forward) > 0, let screen = view.project(position) else { continue }
             let offset = hypot(screen.x - middle.x, screen.y - middle.y)
-            guard offset < 55 else { continue }
+            guard offset < 40 else { continue }
             // Nearer the circle, and nearer the phone, wins.
             let score = offset + CGFloat(distance) * 20
             if best == nil || score < best!.score { best = (index, score) }
         }
 
         let next = best.map { nodes[$0.index] }
-        guard next?.item != focus else { return }
+        guard next?.item != focus else { candidate = nil; return }
+        if candidate?.id != next?.item.id {
+            candidate = (next?.item.id, Date())
+            return
+        }
+        guard let since = candidate?.since, Date().timeIntervalSince(since) > 0.25 else { return }
+        candidate = nil
         setFocus(next)
     }
 

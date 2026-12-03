@@ -154,7 +154,7 @@ final class GeoARModel {
     private(set) var heading: Double = 0
     /// Metres above sea level, from the barometer and GPS (Core Motion).
     private(set) var altitude: Double?
-    @ObservationIgnored let radar = GeoRadarScene()
+    @ObservationIgnored let radar = GeoRadarScene(size: CGSize(width: 130, height: 130))
     @ObservationIgnored private let ping = GeoPing()
     @ObservationIgnored private let altimeter = CMAltimeter()
 
@@ -184,10 +184,6 @@ final class GeoARModel {
         self.language = language
         modelURL = { monument in try await store.localModel(monument) }
         location.start()
-        radar.provider = { [weak self] in
-            guard let self else { return ([], 0, nil) }
-            return (beacons.map { ($0.key, $0.value.bearing, $0.value.distance) }, heading, focus?.id)
-        }
         if CMAltimeter.isAbsoluteAltitudeAvailable() {
             altimeter.startAbsoluteAltitudeUpdates(to: .main) { @Sendable [weak self] data, _ in
                 guard let meters = data?.altitude else { return }
@@ -292,6 +288,9 @@ final class GeoARModel {
             }
         }
         track(camera: camera.translation, forward: forward)
+        radar.places = beacons.map { ($0.key, $0.value.bearing, $0.value.distance) }
+        radar.heading = heading
+        radar.aimed = focus?.id
     }
 
     /// A new fix: lay everything out again if it moved the Earth under us by more than a few metres.
