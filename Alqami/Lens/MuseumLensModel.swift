@@ -80,6 +80,7 @@ final class MuseumLensModel {
         ARCameraWatchdog.watch(view.session, configuration: config, view: view) { [weak self] in self?.cameraStuck = true }
 
         delegate.onMatch = { [weak self] match in self?.handle(match) }
+        delegate.onMatches = { [weak self] matches in self?.handleMany(matches) }
         delegate.onAnchors = { [weak self] found in self?.handle(found) }
         delegate.onCode = { [weak self] code in self?.handle(code) }
         delegate.attach(to: view.session)
@@ -188,22 +189,87 @@ final class MuseumLensModel {
         }
         guard match != guess else { return }
         guess = match
-        guard let match, cards[match.key] == nil, let view else { return }
-        // Pin the card on the object: at the box DINOv2's patches found, else where the camera points.
-        var center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
-        if let box = match.box, let frame = view.session.currentFrame {
+        guard let match else { return }
+        place(match)
+    }
+
+    /// Every object the sweep found steadily, wherever it is in the view: each gets its record hovering over it.
+    private func handleMany(_ matches: [FeaturePrintIndex.Match]) {
+        for match in matches where !rejected.contains(match.key) { place(match) }
+    }
+
+    /// Where the object sits in the world, and the point just over its top, from DINOv2's box.
+    private func locate(_ box: CGRect?) -> (base: SIMD3<Float>, top: SIMD3<Float>)? {
+        guard let view, let frame = view.session.currentFrame else { return nil }
+        let size = view.bounds.size
+        func screen(_ upright: CGPoint) -> CGPoint {
             // Upright (portrait) picture → the sensor's landscape picture (turned right) → the screen.
-            let sensor = CGPoint(x: box.midY, y: 1 - box.midX)
-            let normalized = sensor.applying(frame.displayTransform(for: .portrait, viewportSize: view.bounds.size))
-            center = CGPoint(x: normalized.x * view.bounds.width, y: normalized.y * view.bounds.height)
+            let sensor = CGPoint(x: upright.y, y: 1 - upright.x)
+            let normalized = sensor.applying(frame.displayTransform(for: .portrait, viewportSize: size))
+            return CGPoint(x: normalized.x * size.width, y: normalized.y * size.height)
         }
-        guard let hit = view.raycast(from: center, allowing: .estimatedPlane, alignment: .any).first else { return }
-        let anchor = AnchorEntity(world: hit.worldTransform)
+        let box = box ?? CGRect(x: 0.3, y: 0.3, width: 0.4, height: 0.4)
+        let center = screen(CGPoint(x: box.midX, y: box.midY))
+        let topPoint = screen(CGPoint(x: box.midX, y: box.minY))
+        let camera = SIMD3(frame.camera.transform.columns.3.x, frame.camera.transform.columns.3.y, frame.camera.transform.columns.3.z)
+        // The object's middle: a raycast onto what ARKit knows (LiDAR mesh or planes), else 70 cm ahead.
+        var base: SIMD3<Float>
+        if let hit = view.raycast(from: center, allowing: .estimatedPlane, alignment: .any).first {
+            base = SIMD3(hit.worldTransform.columns.3.x, hit.worldTransform.columns.3.y, hit.worldTransform.columns.3.z)
+        } else if let ray = view.ray(through: center) {
+            base = ray.origin + normalize(ray.direction) * 0.7
+        } else { return nil }
+        // Its top: on the ray through the box's top edge, as far away as its middle.
+        let distance = simd_distance(camera, base)
+        var top = base + [0, 0.12, 0]
+        if let ray = view.ray(through: topPoint) {
+            top = ray.origin + normalize(ray.direction) * distance
+            // Never below the middle (a box at the frame's edge can give a squashed top).
+            top.y = max(top.y, base.y + 0.05)
+        }
+        if simd_distance(camera, base) > 6 { base = camera + normalize(base - camera) * 6 }
+        return (base, top)
+    }
+
+    /// The record card hovers just over the object, joined to it by a thin line, and turns to face the visitor.
+    /// Seen again, the card settles onto the average of where it has been seen, so it stops drifting.
+    private func place(_ match: FeaturePrintIndex.Match) {
+        guard let spot = locate(match.box) else { return }
+        if let anchor = cards[match.key] {
+            let now = anchor.position(relativeTo: nil)
+            let moved = simd_distance(now, spot.base)
+            guard moved < 0.6 else { return }
+            let settled = now + (spot.base - now) * 0.3
+            anchor.move(to: Transform(scale: .one, rotation: anchor.orientation(relativeTo: nil), translation: settled),
+                        relativeTo: nil, duration: 0.35, timingFunction: .easeOut)
+            return
+        }
+        let anchor = AnchorEntity(world: spot.base)
+        let lift = max(spot.top.y - spot.base.y, 0.05) + 0.1
+
+        // A small glowing dot on the object, and the line up to the card.
+        var glow = UnlitMaterial(color: .white)
+        glow.blending = .transparent(opacity: 0.85)
+        let dot = ModelEntity(mesh: .generateSphere(radius: 0.006), materials: [glow])
+        anchor.addChild(dot)
+        let line = ModelEntity(mesh: .generateBox(width: 0.0025, height: lift - 0.02, depth: 0.0025, cornerRadius: 0.001), materials: [glow])
+        line.position = [0, (lift - 0.02) / 2, 0]
+        anchor.addChild(line)
+
         let card = makeCard(for: match.key)
-        card.position = [0, 0.18, 0]
+        card.position = [0, lift + 0.06, 0]
         anchor.addChild(card)
+        // Rising into place.
+        var start = card.transform
+        start.scale = SIMD3(repeating: 0.01)
+        start.translation.y = 0.02
+        let end = card.transform
+        card.transform = start
+        card.move(to: end, relativeTo: anchor, duration: 0.45, timingFunction: .easeOut)
+
         add(anchor, key: match.key)
         addTwin(to: anchor, key: match.key)
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
     }
 
     /// The object's hologram twin (from Alqami 8): its 3D model floats beside the real thing, joined to it by a glowing
@@ -454,6 +520,8 @@ nonisolated struct DetectedAnchor: Sendable {
 /// Receives camera frames and anchors on a background queue; reports back on the main actor.
 final class LensSessionDelegate: NSObject, ARSessionDelegate {
     var onMatch: (FeaturePrintIndex.Match?) -> Void = { _ in }
+    /// Every object found steadily in this look, the whole view swept (several at once).
+    var onMatches: ([FeaturePrintIndex.Match]) -> Void = { _ in }
     var onAnchors: ([DetectedAnchor]) -> Void = { _ in }
     var onCode: (CodeSighting?) -> Void = { _ in }
 
@@ -477,6 +545,13 @@ final class LensSessionDelegate: NSObject, ARSessionDelegate {
         // Alqami 8's DINOv2 first (it knows the collection from every side); Vision feature prints for the rest,
         // including the monuments. Portrait: the sensor image is turned right.
         var match = recognizers.dino?.match(frame.capturedImage, orientation: .right)
+        // The sweep: one of four overlapping corners each look, so objects beside the middle are found too.
+        var found: [FeaturePrintIndex.Match] = match.map { [$0] } ?? []
+        if let dino = recognizers.dino, let corner = gate.nextCorner(),
+           let extra = dino.match(frame.capturedImage, orientation: .right, region: corner), extra.key != match?.key {
+            found.append(extra)
+        }
+        let steadyMany = gate.seen(found)
         if match == nil, index.count > 0 {
             let region = CGRect(x: 0.2, y: 0.2, width: 0.6, height: 0.6)
             match = FeaturePrintIndex.featurePrint(of: frame.capturedImage, orientation: .right, region: region)
@@ -486,6 +561,7 @@ final class LensSessionDelegate: NSObject, ARSessionDelegate {
         let code = codes.read(frame.capturedImage)
         Task { @MainActor in
             self.onMatch(steady)
+            if !steadyMany.isEmpty { self.onMatches(steadyMany) }
             if let code { self.onCode(code) }
         }
     }
@@ -519,6 +595,34 @@ nonisolated final class FrameGate: @unchecked Sendable {
             guard timestamp - last > 0.45 else { return false }
             last = timestamp
             return true
+        }
+    }
+
+    private var corner = 0
+    private var sightings: [String: [TimeInterval]] = [:]
+
+    /// The next corner of the sweep (overlapping 60% squares).
+    func nextCorner() -> CGRect? {
+        lock.withLock {
+            let corners = [CGRect(x: 0, y: 0, width: 0.6, height: 0.6), CGRect(x: 0.4, y: 0, width: 0.6, height: 0.6),
+                           CGRect(x: 0, y: 0.4, width: 0.6, height: 0.6), CGRect(x: 0.4, y: 0.4, width: 0.6, height: 0.6)]
+            corner = (corner + 1) % corners.count
+            return corners[corner]
+        }
+    }
+
+    /// Objects seen at least twice in the last three seconds (anywhere in the view): steady enough to label.
+    func seen(_ matches: [FeaturePrintIndex.Match]) -> [FeaturePrintIndex.Match] {
+        lock.withLock {
+            let now = Date().timeIntervalSinceReferenceDate
+            var steady: [FeaturePrintIndex.Match] = []
+            for match in matches {
+                var times = (sightings[match.key] ?? []).filter { now - $0 < 3 }
+                times.append(now)
+                sightings[match.key] = times
+                if times.count >= 2 { steady.append(match) }
+            }
+            return steady
         }
     }
 

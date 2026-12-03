@@ -66,8 +66,10 @@ nonisolated final class DinoRecognizer: @unchecked Sendable {
     var keys: Set<String> { Set(entries.map(\.key)) }
 
     /// The best entry for this camera frame, if it clears the entry's threshold and the margin, with the object's box.
-    func match(_ buffer: CVPixelBuffer, orientation: CGImagePropertyOrientation) -> FeaturePrintIndex.Match? {
-        guard let reading = read(buffer, orientation: orientation) else { return nil }
+    /// `region`: the part of the upright picture to look at (0…1 from the top-left); the middle by default.
+    func match(_ buffer: CVPixelBuffer, orientation: CGImagePropertyOrientation,
+               region: CGRect = CGRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8)) -> FeaturePrintIndex.Match? {
+        guard let reading = read(buffer, orientation: orientation, region: region) else { return nil }
         // Rank with the CLS, and with the glare-free feature when glass glare is in view; keep each entry's best.
         var best: [String: (entry: Entry, score: Float)] = [:]
         for feature in reading.hasGlare ? [reading.cls, reading.glareFree] : [reading.cls] {
@@ -86,12 +88,15 @@ nonisolated final class DinoRecognizer: @unchecked Sendable {
 
     // MARK: One frame
 
-    private func read(_ buffer: CVPixelBuffer, orientation: CGImagePropertyOrientation) -> Reading? {
-        // The middle 80% square of the upright picture, as 224 × 224 RGBA with rows from the top.
+    private func read(_ buffer: CVPixelBuffer, orientation: CGImagePropertyOrientation, region: CGRect) -> Reading? {
+        // A square on the region of the upright picture, as 224 × 224 RGBA with rows from the top.
         let upright = CIImage(cvPixelBuffer: buffer).oriented(orientation)
         let extent = upright.extent
-        let side = min(extent.width, extent.height) * Self.crop
-        let square = CGRect(x: extent.midX - side / 2, y: extent.midY - side / 2, width: side, height: side)
+        let side = min(region.width * extent.width, region.height * extent.height)
+        // Core Image counts y from the bottom.
+        let centerX = extent.minX + region.midX * extent.width
+        let centerY = extent.minY + (1 - region.midY) * extent.height
+        let square = CGRect(x: centerX - side / 2, y: centerY - side / 2, width: side, height: side)
         let scale = CGFloat(Self.size) / side
         let prepared = upright.cropped(to: square)
             .transformed(by: CGAffineTransform(translationX: -square.minX, y: -square.minY))
@@ -104,7 +109,14 @@ nonisolated final class DinoRecognizer: @unchecked Sendable {
               let tokens = output.featureValue(for: "tokens")?.multiArrayValue else { return nil }
 
         let glare = Self.glareMask(pixels, bytesPerRow: image.bytesPerRow, bytesPerPixel: image.bitsPerPixel / 8)
-        return Self.fork(tokens, glare: glare)
+        guard let reading = Self.fork(tokens, glare: glare) else { return nil }
+        // The object's box, from the square back to the whole upright picture.
+        let top = extent.maxY - square.maxY
+        let box = CGRect(x: (square.minX - extent.minX + reading.box.minX * side) / extent.width,
+                         y: (top + reading.box.minY * side) / extent.height,
+                         width: reading.box.width * side / extent.width,
+                         height: reading.box.height * side / extent.height)
+        return Reading(cls: reading.cls, glareFree: reading.glareFree, hasGlare: reading.hasGlare, box: box)
     }
 
     /// Patches where more than 30% of the 14 × 14 pixels are blown out (r, g, b > 245): vitrine glass glare.

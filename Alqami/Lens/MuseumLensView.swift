@@ -21,6 +21,7 @@ struct LensHubView: View {
     @State private var showMeasure = false
     @State private var showNotes = false
     @State private var showSeeing = false
+    @State private var showMap = false
 
     var body: some View {
         NavigationStack {
@@ -30,6 +31,11 @@ struct LensHubView: View {
                          text: settings.t("تحدّث مع المرشد وهو يرى عبر كاميرتك: وجّهها إلى قطعة أو نقش واسأل بصوتك «ما هذا؟» فيجيبك عمّا تراه فعلاً.",
                                           "Talk with the guide while it sees through your camera: point at an object or an inscription and ask aloud “what is this?”, and it answers about what is really in view."),
                          systemImage: "eye.circle", prominent: true) { showSeeing = true }
+
+                    room(title: settings.t("الخريطة على الطاولة", "The map on the table"),
+                         text: settings.t("خريطة حقيقية على طاولتك أو أرضك: العراق من صور الأقمار الصناعية بمعالمه مجسّمةً في أماكنها، أو مخطط المتحف بقطعه في قاعاتها. وجّه الهاتف إلى أي نموذج أو اقترب منه فيظهر سجله فوقه.",
+                                          "A real map on your table or floor: Iraq from satellite imagery with its monuments as models where they really stand, or the museum's plan with its pieces in their galleries. Point at any model, or lean in close, and its record rises over it."),
+                         systemImage: "map", prominent: true) { showMap = true }
 
                     room(title: settings.t("عالم علقمي", "Alqami World"),
                          text: settings.t("نوافذ علقمي تطفو حولك في غرفتك كما في Vision Pro: احملها بنظرك، قرّبها وأبعدها، رتّبها قوساً أو مسرحاً، اغمر نفسك في سماء، وارسم بالضوء في الهواء.",
@@ -129,6 +135,7 @@ struct LensHubView: View {
             .fullScreenCover(isPresented: $showMeasure) { MeasureView() }
             .fullScreenCover(isPresented: $showNotes) { RoomNotesView() }
             .fullScreenCover(isPresented: $showSeeing) { SeeingGuideView() }
+            .fullScreenCover(isPresented: $showMap) { MapTableView() }
         }
     }
 
