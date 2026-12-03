@@ -79,7 +79,7 @@ final class ModelInspector {
     private(set) var failed = false
 
     @ObservationIgnored private var model: Entity?
-    @ObservationIgnored private var originals: [ObjectIdentifier: [any Material]] = [:]
+    @ObservationIgnored private var originals: [ObjectIdentifier: [any RealityKit.Material]] = [:]
     @ObservationIgnored private var shards: [(entity: ModelEntity, direction: SIMD3<Float>)] = []
     @ObservationIgnored private var look: Look = .real
     @ObservationIgnored private let key = DirectionalLight()
@@ -104,7 +104,7 @@ final class ModelInspector {
         }
     }
 
-    private static func remember(_ entity: Entity, into map: inout [ObjectIdentifier: [any Material]]) {
+    private static func remember(_ entity: Entity, into map: inout [ObjectIdentifier: [any RealityKit.Material]]) {
         if let component = entity.components[ModelComponent.self] { map[ObjectIdentifier(entity)] = component.materials }
         for child in entity.children { remember(child, into: &map) }
     }

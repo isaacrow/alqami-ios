@@ -16,6 +16,8 @@ struct PhysicsPlayView: View {
     @State private var model = PhysicsPlayModel()
     @State private var choosing = false
     @State private var query = ""
+    @State private var lastTurn: Double = 0
+    @State private var lastScale: CGFloat = 1
 
     var body: some View {
         ZStack {
@@ -24,6 +26,18 @@ struct PhysicsPlayView: View {
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { value in model.drag(to: value.location) }
                     .onEnded { value in model.release(at: value.location) })
+                .simultaneousGesture(RotateGesture()
+                    .onChanged { value in
+                        model.turnSelected(by: Float(value.rotation.radians - lastTurn))
+                        lastTurn = value.rotation.radians
+                    }
+                    .onEnded { _ in lastTurn = 0 })
+                .simultaneousGesture(MagnifyGesture()
+                    .onChanged { value in
+                        model.scaleSelected(by: Float(value.magnification / lastScale))
+                        lastScale = value.magnification
+                    }
+                    .onEnded { _ in lastScale = 1 })
             HandIndicator(hand: model.hands.hand)
         }
         .overlay(alignment: .top) {
@@ -43,6 +57,20 @@ struct PhysicsPlayView: View {
         }
         .overlay(alignment: .bottom) {
             VStack(spacing: Theme.Spacing.s) {
+                if model.hasSelection {
+                    // The touched piece: freeze it to build on, stand it up, copy it, remove it.
+                    HStack(spacing: Theme.Spacing.s) {
+                        GlassIconButton(systemImage: model.selectionFrozen ? "pin.slash" : "pin.fill",
+                                        label: model.selectionFrozen ? settings.t("حرّرها", "Let it go") : settings.t("ثبّتها مكانها", "Freeze it in place")) {
+                            model.toggleFreeze()
+                        }
+                        GlassIconButton(systemImage: "arrow.up.to.line", label: settings.t("أوقفها مستقيمة", "Stand it upright")) { model.uprightSelected() }
+                        GlassIconButton(systemImage: "plus.square.on.square", label: settings.t("انسخها", "Copy it")) { model.duplicateSelected() }
+                        GlassIconButton(systemImage: "trash", label: settings.t("أزلها", "Remove it")) { model.deleteSelected() }
+                    }
+                    Text(settings.t("أدر بإصبعين، وقرّب أو باعد لتغيير الحجم.", "Twist two fingers to turn it; pinch to resize it."))
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
                 HStack(spacing: Theme.Spacing.s) {
                     toggle(model.moonGravity ? "moon.fill" : "globe.europe.africa.fill",
                            model.moonGravity ? settings.t("جاذبية القمر", "Moon gravity") : settings.t("جاذبية الأرض", "Earth gravity"),
@@ -103,6 +131,9 @@ struct PhysicsPlayView: View {
 @Observable
 final class PhysicsPlayModel {
     private(set) var count = 0
+    /// The piece last touched: the controls act on it.
+    private(set) var hasSelection = false
+    private(set) var selectionFrozen = false
     var moonGravity = false { didSet { applyGravity() } }
     var breakable = true
     let hands = HandGestures()
@@ -123,6 +154,9 @@ final class PhysicsPlayModel {
     @ObservationIgnored private let handDelegate = HandSessionDelegate()
     @ObservationIgnored private var floorAdded = false
     @ObservationIgnored private var lastBreak: [ObjectIdentifier: Date] = [:]
+    @ObservationIgnored private var selection: ModelEntity?
+    /// Pieces fixed in place (to build on), by identity.
+    @ObservationIgnored private var frozen: Set<ObjectIdentifier> = []
 
     func start(in view: ARView) {
         self.view = view
@@ -199,7 +233,79 @@ final class PhysicsPlayModel {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 
+    private func select(_ entity: ModelEntity) {
+        selection = entity
+        hasSelection = true
+        selectionFrozen = frozen.contains(ObjectIdentifier(entity))
+    }
+
+    /// Fix the selected piece in the air or on top of another, so you can build on it; again to let it fall.
+    func toggleFreeze() {
+        guard let entity = selection else { return }
+        let id = ObjectIdentifier(entity)
+        if frozen.contains(id) {
+            frozen.remove(id)
+            entity.components[PhysicsBodyComponent.self]?.mode = .dynamic
+        } else {
+            frozen.insert(id)
+            entity.components[PhysicsBodyComponent.self]?.mode = .kinematic
+            entity.components.remove(PhysicsMotionComponent.self)
+        }
+        selectionFrozen = frozen.contains(id)
+        UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+    }
+
+    /// Two fingers twisting: the selected piece turns about its upright axis.
+    func turnSelected(by radians: Float) {
+        guard let entity = selection else { return }
+        entity.orientation = simd_quatf(angle: radians, axis: [0, 1, 0]) * entity.orientation
+    }
+
+    /// Pinch: bigger or smaller (its collision and weight follow).
+    func scaleSelected(by factor: Float) {
+        guard let entity = selection else { return }
+        entity.scale = simd_clamp(entity.scale * factor, SIMD3(repeating: 0.2), SIMD3(repeating: 6))
+    }
+
+    /// Stand it straight up again.
+    func uprightSelected() {
+        guard let entity = selection else { return }
+        let forward = entity.orientation.act([0, 0, 1])
+        entity.orientation = simd_quatf(angle: atan2(forward.x, forward.z), axis: [0, 1, 0])
+        entity.components.remove(PhysicsMotionComponent.self)
+    }
+
+    /// A copy of the selected piece, dropped just above it.
+    func duplicateSelected() {
+        guard let entity = selection, let piece = pieces.first(where: { $0.entity === entity }) else { return }
+        let copy = piece.source.clone(recursive: true)
+        guard let holder = copy as? ModelEntity else { return }
+        holder.scale = entity.scale
+        holder.orientation = entity.orientation
+        holder.components.set(PhysicsBodyComponent(massProperties: .init(mass: 1),
+                                                   material: .generate(friction: 0.6, restitution: 0.35), mode: .dynamic))
+        holder.position = entity.position(relativeTo: root) + SIMD3(0, entity.visualBounds(relativeTo: root).extents.y + 0.05, 0)
+        root.addChild(holder)
+        pieces.append(Piece(entity: holder, source: piece.source, artifactID: piece.artifactID))
+        count = pieces.count
+        select(holder)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    func deleteSelected() {
+        guard let entity = selection else { return }
+        entity.removeFromParent()
+        pieces.removeAll { $0.entity === entity }
+        frozen.remove(ObjectIdentifier(entity))
+        selection = nil
+        hasSelection = false
+        count = pieces.count
+    }
+
     func clear() {
+        selection = nil
+        hasSelection = false
+        frozen = []
         root.children.removeAll()
         pieces = []
         floorAdded = false
@@ -244,6 +350,7 @@ final class PhysicsPlayModel {
 
     private func grab(_ entity: ModelEntity, distance: Float) {
         held = entity
+        select(entity)
         holdDistance = min(max(distance, 0.3), 2.5)
         entity.components[PhysicsBodyComponent.self]?.mode = .kinematic
         entity.components.remove(PhysicsMotionComponent.self)
@@ -259,10 +366,11 @@ final class PhysicsPlayModel {
         if trail.count > 6 { trail.removeFirst(trail.count - 6) }
     }
 
-    /// Let go: it flies on at the speed the finger or hand was moving.
+    /// Let go: it flies on at the speed the finger or hand was moving (a frozen piece stays exactly where it's put).
     private func throwHeld() {
         guard let held else { return }
         self.held = nil
+        if frozen.contains(ObjectIdentifier(held)) { return }
         held.components[PhysicsBodyComponent.self]?.mode = .dynamic
         var velocity = SIMD3<Float>.zero
         if let first = trail.first, let last = trail.last, last.time - first.time > 0.01 {
@@ -296,7 +404,8 @@ final class PhysicsPlayModel {
     private func collided(_ event: CollisionEvents.Began) {
         guard breakable, event.impulse > 2.2 else { return }
         for entity in [event.entityA, event.entityB] {
-            guard let index = pieces.firstIndex(where: { $0.entity === entity }), pieces[index].entity !== held else { continue }
+            guard let index = pieces.firstIndex(where: { $0.entity === entity }), pieces[index].entity !== held,
+                  !frozen.contains(ObjectIdentifier(entity)) else { continue }
             let id = ObjectIdentifier(entity)
             if let last = lastBreak[id], Date().timeIntervalSince(last) < 1 { continue }
             lastBreak[id] = Date()

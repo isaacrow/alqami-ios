@@ -10,6 +10,7 @@ struct StudioView: View {
     @State private var teaching = false
     @State private var meshing = false
     @State private var memories = false
+    @State private var twin = false
     @State private var cacheBytes = ModelCache.cachedBytes()
 
     var body: some View {
@@ -31,6 +32,9 @@ struct StudioView: View {
                         tool(settings.t("ذكريات", "Memories"),
                              settings.t("ادخل إلى صورة عبر باب في غرفتك", "Walk into a photo through a doorway"),
                              systemImage: "door.left.hand.open", available: true) { memories = true }
+                        tool(settings.t("التوأم الرقمي للقاعة", "The hall's digital twin"),
+                             settings.t("امسح قاعة بـ RoomPlan وضع المجموعة فيها، وزرها من أي مكان", "Scan a hall with RoomPlan, set the collection in it, visit it from anywhere"),
+                             systemImage: "cube.transparent", available: true) { twin = true }
                     }
 
                     scansSection
@@ -60,6 +64,7 @@ struct StudioView: View {
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle(settings.t("الاستوديو", "Studio"))
             .navigationDestination(for: ScannedObject.self) { ScanDetailView(scan: $0) }
+            .navigationDestination(isPresented: $twin) { DigitalTwinView() }
             .navigationDestination(isPresented: $memories) { MemoriesView() }
             .toolbar { ToolbarItem(placement: .topBarTrailing) { LanguageMenu() } }
             .fullScreenCover(isPresented: $capturing) { ObjectCaptureFlowView() }

@@ -143,6 +143,12 @@ nonisolated final class GeminiLive: NSObject, @unchecked Sendable, URLSessionWeb
         Task { try? await send(["realtimeInput": ["text": text]]) }
     }
 
+    /// What the camera sees now (JPEG), so the model can talk about it: Gemini Live's real-time video input.
+    func sendFrame(jpeg: Data) {
+        guard lock.withLock({ running }) else { return }
+        Task { try? await send(["realtimeInput": ["video": ["data": jpeg.base64EncodedString(), "mimeType": "image/jpeg"]]]) }
+    }
+
     // MARK: Socket
 
     private func setupMessage() -> [String: Any] {

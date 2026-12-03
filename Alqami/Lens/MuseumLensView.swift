@@ -20,11 +20,17 @@ struct LensHubView: View {
     @State private var showMorph = false
     @State private var showMeasure = false
     @State private var showNotes = false
+    @State private var showSeeing = false
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: Theme.Spacing.l) {
+                    room(title: settings.t("المرشد يرى ما تراه", "The guide sees what you see"),
+                         text: settings.t("تحدّث مع المرشد وهو يرى عبر كاميرتك: وجّهها إلى قطعة أو نقش واسأل بصوتك «ما هذا؟» فيجيبك عمّا تراه فعلاً.",
+                                          "Talk with the guide while it sees through your camera: point at an object or an inscription and ask aloud “what is this?”, and it answers about what is really in view."),
+                         systemImage: "eye.circle", prominent: true) { showSeeing = true }
+
                     room(title: settings.t("عالم علقمي", "Alqami World"),
                          text: settings.t("نوافذ علقمي تطفو حولك في غرفتك كما في Vision Pro: احملها بنظرك، قرّبها وأبعدها، رتّبها قوساً أو مسرحاً، اغمر نفسك في سماء، وارسم بالضوء في الهواء.",
                                           "Alqami's windows float around you in your room, as on Vision Pro: carry them with your gaze, push and pull them, arrange them as an arc or a theater, blend in a sky, and draw with light in the air."),
@@ -122,6 +128,7 @@ struct LensHubView: View {
             .fullScreenCover(isPresented: $showMorph) { ParticleMorphView() }
             .fullScreenCover(isPresented: $showMeasure) { MeasureView() }
             .fullScreenCover(isPresented: $showNotes) { RoomNotesView() }
+            .fullScreenCover(isPresented: $showSeeing) { SeeingGuideView() }
         }
     }
 
