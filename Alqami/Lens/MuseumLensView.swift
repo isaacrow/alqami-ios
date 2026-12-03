@@ -22,6 +22,7 @@ struct LensHubView: View {
     @State private var showNotes = false
     @State private var showSeeing = false
     @State private var showMap = false
+    @State private var showGeo = false
 
     var body: some View {
         NavigationStack {
@@ -36,6 +37,11 @@ struct LensHubView: View {
                          text: settings.t("خريطة حقيقية على طاولتك أو أرضك: العراق من صور الأقمار الصناعية بمعالمه مجسّمةً في أماكنها، أو مخطط المتحف بقطعه في قاعاتها. وجّه الهاتف إلى أي نموذج أو اقترب منه فيظهر سجله فوقه.",
                                           "A real map on your table or floor: Iraq from satellite imagery with its monuments as models where they really stand, or the museum's plan with its pieces in their galleries. Point at any model, or lean in close, and its record rises over it."),
                          systemImage: "map", prominent: true) { showMap = true }
+
+                    room(title: settings.t("العراق من حولك", "Iraq around you"),
+                         text: settings.t("كل معلم في مكانه الحقيقي حولك: القريب يقف بحجمه الحقيقي في موضعه، والبعيد منارة في اتجاهه الصحيح مع المسافة. يستخدم تتبّع Apple الجغرافي (ARKit) حيث يتوفر، وإلا فالـGPS والبوصلة.",
+                                          "Every monument where it really is around you: near ones stand at real size on their spot, far ones are beacons in their true direction with the distance. Uses Apple's geo tracking (ARKit) where it's available, else GPS and the compass."),
+                         systemImage: "location.viewfinder", prominent: false) { showGeo = true }
 
                     room(title: settings.t("عالم علقمي", "Alqami World"),
                          text: settings.t("نوافذ علقمي تطفو حولك في غرفتك كما في Vision Pro: احملها بنظرك، قرّبها وأبعدها، رتّبها قوساً أو مسرحاً، اغمر نفسك في سماء، وارسم بالضوء في الهواء.",
@@ -136,6 +142,7 @@ struct LensHubView: View {
             .fullScreenCover(isPresented: $showNotes) { RoomNotesView() }
             .fullScreenCover(isPresented: $showSeeing) { SeeingGuideView() }
             .fullScreenCover(isPresented: $showMap) { MapTableView() }
+            .fullScreenCover(isPresented: $showGeo) { GeoARView() }
         }
     }
 
