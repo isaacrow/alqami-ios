@@ -168,7 +168,6 @@ final class HandRig {
             // Brief misses keep the hand; a longer one hides it.
             if Date().timeIntervalSince(lastSeen) > 0.35 {
                 root.isEnabled = false
-        root.name = RealityTouch.handName
                 pinch = nil
                 pinchOnScreen = nil
                 pinched = false
